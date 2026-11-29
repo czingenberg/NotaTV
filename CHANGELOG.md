@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.35
+
+> **In short:** A fix for the box freezing when Home is pressed during playback.
+> - Home on the phone page while a video or channel plays no longer freezes the box - the remote and the phone page keep working
+
+<!-- tldr:da
+Kort: Rettelse af at boksen frøs, når man trykkede Hjem under afspilning.
+- Hjem på telefonsiden mens en video eller kanal spiller fryser ikke længere boksen - fjernbetjeningen og telefonsiden virker videre
+-->
+
+### Fixed
+- Pressing Home during playback (from the phone page, or a remote that sends Home) froze the user interface: the player
+  passed Home on to the menus by putting it back in the key queue, and then read the queue again until it was empty, so
+  it took the same Home again forever. The video kept playing, but no key from the remote or the phone page got through
+  until the box was restarted. The player now stops reading keys once it is closing, and the menus get the Home.
+
 ## 1.0.34
 
 > **In short:** A new phone page, subtitles without a key in Plex and Jellyfin, and Channels that zap quicker.

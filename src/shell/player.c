@@ -995,7 +995,8 @@ static PlayResult player_run_inner(const PlayRequest *rq) {
                 while (SDL_PollEvent(&e)) input_handle_sdl(&e);
             }
             InputEvent ev;
-            while (input_next(&ev)) handle_action(&ev, rq, &st, &quit, digits, &digit_t);
+            /* stop at quit: Home is pushed back for the menus after playback - draining on would take it again forever */
+            while (!quit && input_next(&ev)) handle_action(&ev, rq, &st, &quit, digits, &digit_t);
             if (rq->tick) rq->tick(rq->ud);
             app_background_tick(true); /* jobs, phone page, Bluetooth, App Store installs keep running */
             { /* mpv as the user media (media_user=1): files rewritten during playback (channels) stay readable for it */
