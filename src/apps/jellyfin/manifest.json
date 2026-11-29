@@ -1,6 +1,6 @@
 {
   "id": "jellyfin",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "api": 2,
   "name": "Jellyfin",
   "desc": "Movies and shows from your Jellyfin server",
@@ -11,9 +11,9 @@
   "order": 30,
   "default": false,
   "changes": {
-    "summary": "Your library can become TV channels",
+    "summary": "Subtitles without a key",
     "points": [
-      "The Channels app can make TV channels from your Jellyfin movies and shows"
+      "Search subtitles now uses your server first, so no OpenSubtitles key is needed"
     ]
   }
 }

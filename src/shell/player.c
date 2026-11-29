@@ -375,6 +375,10 @@ void player_set_actions(int n, PlayActionLabel label, PlayAction act, void *ud) 
 }
 int player_action(void) { return pact_result; }
 
+/* the app searches subtitles without an OpenSubtitles key (player_set_sub_keyless): set for the next player_run */
+static bool sub_keyless_next, sub_keyless;
+void player_set_sub_keyless(bool on) { sub_keyless_next = on; }
+
 static cJSON *actions_json(void) {
     cJSON *a = cJSON_CreateArray();
     for (int i = 0; i < pact.n; i++) {
@@ -781,11 +785,14 @@ PlayResult player_run(const PlayRequest *rq) {
         PlayResult r = {0};
         r.cancelled = true;
         pact_next.n = 0; /* its menu items are not for the next playback */
+        sub_keyless_next = false;
         return r;
     }
     active = true;
     pact = pact_next; /* the app's menu items count for this playback only */
     pact_next.n = 0;
+    sub_keyless = sub_keyless_next;
+    sub_keyless_next = false;
     pact_result = 0;
     audio_bg_take();
     char *qmusic = str_printf("%s/music", helper_path()), *qm = shell_quote(qmusic);
@@ -793,6 +800,7 @@ PlayResult player_run(const PlayRequest *rq) {
     run_cmd("%s pause >/dev/null 2>&1 &", qm);
     double t_play = app_time();
     PlayResult res = player_run_inner(rq);
+    phone_state_play_end();
     if (!res.cancelled) stats_played(rq->title, rq->subtitle, app_time() - t_play);
     pact.n = 0;
     run_cmd("%s resume >/dev/null 2>&1 &", qm);
@@ -862,7 +870,7 @@ static void write_osd_metadata(const PlayRequest *rq) {
     if (pact.n > 0) cJSON_AddItemToObject(m, "actions", actions_json()); /* first labels; sent again when the menu opens */
     if (rq->sub_search) cJSON_AddBoolToObject(m, "subsearch", true);
     /* without a key the menu explains where to add it instead of searching */
-    if (rq->sub_search && !*cfg_get("os_apikey", "")) cJSON_AddBoolToObject(m, "subnokey", true);
+    if (rq->sub_search && !sub_keyless && !*cfg_get("os_apikey", "")) cJSON_AddBoolToObject(m, "subnokey", true);
     char *js = cJSON_PrintUnformatted(m);
     write_nowplaying(js);
     /* the poster (for the pause screen) is made in a thread while mpv starts - it may have to be fetched */
@@ -968,6 +976,7 @@ static PlayResult player_run_inner(const PlayRequest *rq) {
             if (ipc_fd >= 0) pfd[nf++] = (struct pollfd){ipc_fd, POLLIN, 0};
             poll(pfd, nf, st.zap >= 0 ? 15 : 100); /* channel change: on time for the fade */
             if (ipc_fd >= 0) ipc_read(&st, rq);
+            phone_state_play(rq->title, rq->subtitle, st.pos, st.dur, st.paused, rq->is_live); /* only copied */
             /* markers and next episode: fetched in a thread (a slow server must not freeze the keys) */
             if (!rq->is_live && rq->skip_info && !skipjob.running && !st.skip_probed && st.have_dur && st.pos > 3) {
                 st.skip_probed = true;

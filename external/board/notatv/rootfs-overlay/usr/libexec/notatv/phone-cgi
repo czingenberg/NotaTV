@@ -8,7 +8,7 @@
 SP=/run/notatv-phone
 MAX=819200 # 512 KB of form data, encrypted and base64-coded
 fail() { printf 'Status: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\n' "$1" "$2"; exit 0; }
-case "$1" in set|logs|lang) ;; *) fail "404 Not Found" "No such page" ;; esac
+case "$1" in set|logs|lang|state) ;; *) fail "404 Not Found" "No such page" ;; esac
 len=${CONTENT_LENGTH:-0}
 case "$len" in ''|*[!0-9]*) len=0 ;; esac
 [ "$len" -le $MAX ] || fail "413 Payload Too Large" "Too large (max. 512 KB)"

@@ -321,6 +321,9 @@ typedef const char *(*PlayActionLabel)(void *ud, int idx);
 typedef bool (*PlayAction)(void *ud, int idx, char *msg, size_t n);
 NOTA_NEW void player_set_actions(int n, PlayActionLabel label, PlayAction act, void *ud);
 NOTA_NEW int player_action(void); /* after player_run: the item that stopped playback, index + 1 (0 = none) */
+/* The app's sub_search also works without an OpenSubtitles key (its server searches, e.g. Plex/Jellyfin), for the
+   next player_run only: the menu then searches instead of saying a key is needed. */
+NOTA_NEW void player_set_sub_keyless(bool on);
 void drm_reset_hdr(void);
 bool display_hdr_ok(void);                 /* false if the connected display's EDID has no HDR support */
 bool display_known(void);                  /* a display is connected and its EDID could be read */
@@ -625,6 +628,11 @@ NOTA_NEW int board_pi(void);
 typedef void (*KbDone)(void *ud, const char *text); /* text NULL = cancelled */
 void keyboard_open(const char *title, const char *initial, bool password, KbDone cb, void *ud);
 void keyboard_inject(const char *text);
+/* the phone page (STATUS 135): mode 0 = as before (text + toast), 1 = live while typing on the phone (no toast,
+   nothing if no keyboard is open), 2 = the text and Done */
+void keyboard_inject_ex(const char *text, int mode);
+/* the open on-screen keyboard, if it is the top screen: its id (a new one for each keyboard, 0 = none), title, password */
+int keyboard_info(char *title, size_t n, bool *password);
 typedef void (*ConfirmDone)(void *ud, bool yes);
 void confirm_open(const char *title, const char *msg, const char *yes, const char *no,
                   ConfirmDone cb, void *ud);
@@ -701,6 +709,9 @@ void app_background_tick(bool playing); /* main.c: jobs, inbox, Bluetooth, insta
 void power_warn_tick(void);       /* power_warn.c: notification once per start on under-voltage (STATUS 125) */
 void report_open(void);           /* report.c: Settings -> System -> Send a problem report (STATUS 123) */
 void report_scrub_test(const char *path); /* TVSHELL_REPORT_SCRUB: prints a file scrubbed like a report's log */
+void phone_state_tick(void);      /* phone_state.c: what the phone page may know (only while a phone asks) */
+void phone_state_play(const char *title, const char *sub, double pos, double dur, bool paused, bool live);
+void phone_state_play_end(void);
 void usage_ping_tick(void);       /* usage_ping.c: anonymous daily version ping (cfg usage_ping) */
 void update_tick(void);           /* update_notice.c: looks for updates on GitHub and reminds every other day */
 Screen *setup_screen(void);       /* setup guide (first boot) */

@@ -57,14 +57,23 @@ msgstr "Opdaterer kanalerne fra dit bibliotek"
 msgid "Your own TV channels from your movies and shows"
 msgstr "Dine egne tv-kanaler af dine film og serier"
 
-msgid "Channels on NotaTV"
-msgstr "Kanaler på NotaTV"
-
-msgid "Your Plex and Jellyfin library as TV channels that are already running"
-msgstr "Dit Plex- og Jellyfin-bibliotek som tv-kanaler, der allerede kører"
-
-msgid "Zap with up and down like in Live TV"
-msgstr "Zap med op og ned som i Live TV"
-
 msgid "Update NotaTV to use this app"
 msgstr "Opdatér NotaTV for at bruge denne app"
+
+msgid "Channels keep running and zap quicker"
+msgstr "Kanalerne kører videre og zapper hurtigere"
+
+msgid "A channel no longer jumps to the next channel after a few programs"
+msgstr "En kanal springer ikke længere til næste kanal efter nogle programmer"
+
+msgid "Zapping back to a channel starts where it is now"
+msgstr "Zapper du tilbage til en kanal, starter den, hvor den er nu"
+
+msgid "Zapping is quicker"
+msgstr "Det går hurtigere at zappe"
+
+msgid "Titles without a known length are left out, so the channels keep to the clock"
+msgstr "Titler uden kendt længde springes over, så kanalerne følger uret"
+
+msgid "Signing in to Plex or Jellyfin later makes the channels at once"
+msgstr "Logger du ind i Plex eller Jellyfin bagefter, laves kanalerne med det samme"

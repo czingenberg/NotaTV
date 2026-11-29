@@ -28,7 +28,7 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`), either o
 3. The runner publishes `notatv-rpi4.img.xz`, `notatv-rpi4-update.tar.gz` and its `.sha256`, and packs the apps (`scripts/apps-catalog.py`) into the pre-release `apps`, the App Store. Raise an app's `version` in its `manifest.json` when it changes, and write what is new in its `changes` (see [src/apps/README.md](src/apps/README.md)).
 4. Only apps changed? Push a tag `apps-YYYY-MM-DD` instead (`.github/workflows/apps.yml`): no new system version is needed.
 
-On the build machine the build folder is kept between releases, so normally only NotaTV's own packages are rebuilt (minutes). Changes to the Makefile, defconfig, packages, kernel fragments, patches, `config.txt`/`cmdline.txt` or the rpi-ffmpeg commit trigger a full build. After a kernel lift, `post-build.sh` removes the old `/lib/modules/<version>` (Buildroot keeps old files in the target folder). The tvshell package is copied from `src/shell` only once, so run `make clean-shell` before a local build that must include shell changes. The Twitch Client ID comes from the repository secret `TWITCH_CLIENT_ID`.
+On the build machine the build folder is kept between releases, so normally only NotaTV's own packages are rebuilt (minutes). Changes to the Makefile, defconfig, packages, kernel fragments, patches, `config.txt`/`cmdline.txt` or the rpi-ffmpeg commit trigger a full build. After a kernel lift, `post-build.sh` removes the old `/lib/modules/<version>` (Buildroot keeps old files in the target folder). The tvshell package is copied from `src/shell` only once, so run `make clean-shell` before a local build that must include shell changes. The Twitch Client ID comes from the repository secret `TWITCH_CLIENT_ID` (likewise `TV2_CLIENT_ID`, `DRTV_CLIENT_ID` and `ELPRISAPI_KEY`; without the last one Electricity price uses Energi Data Service only).
 
 ## Working on the code
 
@@ -36,7 +36,11 @@ Code and comments are in English, and user-facing text goes through `T("…")` a
 
 **Live updates on a running Pi:** turn on *Settings → Advanced → Developer mode (SSH)* and log in with `ssh root@<ip>` (the password is shown right below the setting). Copy a new `tvshell` to `/usr/bin/tvshell.new`, check that it is not empty, `mv` it into place and run `killall tvshell`; it restarts by itself. Before you replace a shared library, compare its dependencies (`readelf -d … | grep NEEDED`) with what is on the box.
 
-**UI tests without a TV:** `scripts/uitest.sh <dir> "<script>"` runs the UI headless with the app packages from `src/apps/out` and saves screenshots. Example: `w:60;s:home;k:right;k:ok;w:30;s:app;q`.
+**UI tests without a TV:** `scripts/uitest.sh <dir> "<script>"` runs the UI headless with the app packages from `src/apps/out` and saves screenshots. Example: `w:60;s:home;k:right;k:ok;w:30;s:app;q`. Commands: `w:<frames>` wait, `s:<name>` screenshot, `k:<key>` a key press (up/down/left/right/ok/back/home/menu/pp/bs/yellow/red/green/blue), `r:<key>` the same key as a repeat (held), `t:<text>` typed text, `k:enter` Enter (the on-screen keyboard: Done after `t:`), `o:keyboard` / `o:keyboard-pw` the on-screen keyboard, `o:appstore`, `o:app:<id>` an app directly, `o:report` the problem report, `q` quit. Fake servers for apps are in `scripts/mocks/` (TeslaMate over MQTT, Energi Data Service + ElprisAPI, Plex/Jellyfin/Emby for Peezy: `peezy-mock.py <video>`); never point tests at real accounts or servers.
+
+**Phone page (STATUS 135):** `python3 scripts/mocks/phone-mock.py` serves the page and runs the real handlers (`libexec/notatv/phone/set`, `state`, `logs`) in a sandbox; it prints the address with the QR key and the code. Start tvshell next to it with `TVSHELL_PHONE_DIR=/tmp/phone-mock/run` (what set sends lands in `/tmp/notatv-inbox`, which tvshell reads), e.g. `TVSHELL_PHONE_DIR=/tmp/phone-mock/run scripts/uitest.sh /tmp/out "w:100;o:keyboard;w:5000000"`.
+
+**Problem reports (STATUS 123):** `TVSHELL_REPORT_SCRUB=<file> ./tvshell` prints a file scrubbed the way a report's log is (check new log lines here), `TVSHELL_REPORT_LOG=<file>` and `TVSHELL_REPORT_URL=http://localhost:8787/report` send a test report to `wrangler dev` (see server/stats/README.md).
 
 **Sanitizer test (A6):** `scripts/ci-uitest.sh [outdir]` builds the UI and all apps with AddressSanitizer and UBSan and
 walks the home screen, every app and every Settings section headless (about 2 minutes). It fails on the first memory
@@ -77,7 +81,7 @@ src/shell/                      the user interface (C11 + SDL3)
   assets/        fonts (Inter), app icons and language files
 src/apps/                       the apps, one package per folder, downloaded from the App Store into /data/notatv/apps-pkg
 src/moon/                       tvmoon: game streaming client (Moonlight protocol)
-server/stats/                   Cloudflare Worker + D1 for the anonymous usage count, with a dashboard (see its README)
+server/stats/                   Cloudflare Worker + D1 for the anonymous usage count and problem reports, with a dashboard (see its README)
 scripts/                        i18n check, UI tests, app catalog, app icons, time zone list
 .github/workflows/              release.yml (v* tags) and apps.yml (apps-* tags)
 ```

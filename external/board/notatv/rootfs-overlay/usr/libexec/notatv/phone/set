@@ -85,13 +85,20 @@ if [ -n "$ytc" ]; then
 	reply "200 OK" "Approve on the TV"
 fi
 
-# text and keys: right away. Settings: collected and approved on the TV
+# text and keys: right away (_textlive while typing on the phone, _textdone = the text and Done, STATUS 135). Settings: collected and approved on the TV
 pend=$IN/.pending.$$
 : > "$pend"
 echo "$data" | tr '&' '\n' | while IFS='=' read -r k val; do
 	k=$(urldecode "$k")
 	case "$k" in
-	_text|_key) urldecode "$val" > "$IN/.$k.tmp" && mv "$IN/.$k.tmp" "$IN/$k" ;;
+	_text|_textlive|_textdone) urldecode "$val" > "$IN/.$k.tmp" && mv "$IN/.$k.tmp" "$IN/$k" ;;
+	_key)
+		# one or more key names ("up,up,ok"); one file per request (_key.<pid>), so keys sent close together
+		# are not lost when tvshell has not read the last ones yet
+		kv=$(urldecode "$val")
+		case "$kv" in ''|*[!a-z,]*) continue ;; esac
+		[ ${#kv} -le 256 ] || continue
+		printf '%s\n' "$kv" > "$IN/.k.$$.tmp" && mv "$IN/.k.$$.tmp" "$IN/_key.$$" ;;
 	iptv_url|iptv_epg|xtream_server|xtream_user|xtream_pass|media_share|device_name)
 		v=$(urldecode "$val" | tr -d '\r\n')
 		# at most 2 KB per setting (the approval on the TV only shows the start of a value)

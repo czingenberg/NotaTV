@@ -1,0 +1,60 @@
+#!/bin/sh
+# Phone page: what the TV shows right now (STATUS 135) - the keyboard is open (the page shows its own text field),
+# something plays (title, position), the box sleeps. Runs as root under phone-agent, like set and logs.
+# A long poll: the page sends since=<k> (what it has), the answer comes as soon as something changes, at the
+# latest after 20 s. tvshell only writes /run/notatv/phone-state.json while a phone asks (this touches
+# /run/notatv/phone-watch; 30 s after the last request tvshell stops) - nothing runs while no phone is open.
+# Same protection as set: POST only, the code or the QR code's key. With the key the answer is encrypted too.
+. /usr/libexec/notatv/cgi.sh
+D=${NOTATV_PHONE_DIR:-/run/notatv}
+ST=$D/phone-state.json
+W=$D/phone-watch
+
+[ "$REQUEST_METHOD" = POST ] || reply "405 Method Not Allowed" "Only POST"
+len=${CONTENT_LENGTH:-0}
+case "$len" in ''|*[!0-9]*) reply "411 Length Required" "Missing length" ;; esac
+[ "$len" -le 8192 ] || reply "413 Payload Too Large" "Too large"
+[ "$(cfg phone_enabled)" = 0 ] && reply "403 Forbidden" "The phone page is turned off on the TV"
+data=$(head -c "$len")
+getval() { echo "$data" | tr '&' '\n' | grep "^$1=" | head -1 | cut -d= -f2-; }
+auth_request || pin_check "$(urldecode "$(getval _pin)")" || reply "401 Unauthorized" "Wrong code"
+since=$(getval since | tr -cd '0-9.')
+
+# no phone has asked for a while: what is in the file is old (tvshell stopped writing) - wait for a fresh one
+now=$(date +%s)
+wt=$(stat -c %Y $W 2>/dev/null || echo 0)
+[ $((now - wt)) -ge 25 ] && rm -f $ST
+touch $W
+
+cur=
+tv=null
+i=0
+while [ $i -lt 200 ]; do
+	sl=0
+	[ -e $D/sleeping ] && sl=1
+	line=
+	[ -f $ST ] && read -r line < $ST
+	case "$line" in
+	'{"g":'*'}')
+		g=${line#\{\"g\":}
+		g=${g%%,*}
+		case "$g" in *[!0-9]*) g= ;; esac ;;
+	*) g= ;;
+	esac
+	if [ -n "$g" ]; then
+		cur=$g.$sl
+		tv=$line
+		[ "$cur" != "$since" ] && break
+	fi
+	i=$((i + 1))
+	[ $((i % 100)) = 0 ] && touch $W # keeps tvshell writing while this phone waits
+	usleep 100000
+done
+[ -n "$cur" ] || cur=0.$sl
+sleep_js=false
+[ "$sl" = 1 ] && sleep_js=true
+body=$(printf '{"k":"%s","sleep":%s,"tv":%s}' "$cur" "$sleep_js" "$tv")
+if [ "$AUTH" = key ]; then
+	body=$(printf '%s' "$body" | /usr/libexec/notatv/phonebox seal $KEYF) || reply "500 Internal Server Error" "Error"
+fi
+printf 'Status: 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n%s\n' "$body"

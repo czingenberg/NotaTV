@@ -363,11 +363,11 @@ msgstr "Afsnit, markér sæsonen som set"
 msgid "Play, mark as watched"
 msgstr "Afspil, markér som set"
 
+msgid "When the server converts a movie with surround sound, Plex now asks for surround instead of stereo"
+msgstr "Når serveren omregner en film med surroundlyd, beder Plex nu om surround i stedet for stereo"
 
+msgid "Surround and subtitles"
+msgstr "Surround og undertekster"
 
-
-msgid "Your library can become TV channels"
-msgstr "Dit bibliotek kan blive til tv-kanaler"
-
-msgid "The Channels app can make TV channels from your Plex movies and shows"
-msgstr "Kanaler-appen kan lave tv-kanaler af dine film og serier i Plex"
+msgid "Search subtitles now uses your server first, so no OpenSubtitles key is needed"
+msgstr "Søg undertekster bruger nu din server først, så der ikke skal bruges en OpenSubtitles-nøgle"

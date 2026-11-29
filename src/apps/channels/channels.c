@@ -6,7 +6,7 @@
  *   (in episode order, "The Simpsons all day")
  * The library is kept in memory only (its addresses include the login), fetched again after 6 hours.
  * Playback: a playlist with one line per channel; each line is an mpv EDL (edl://) with the program running now from
- * the right second, followed by the next few programs. */
+ * the right second, followed by the next few programs; the lines are kept fresh while playing (see play_channels). */
 #define _GNU_SOURCE
 #include "tv.h"
 #include <math.h>
@@ -21,11 +21,15 @@ extern const NotaApp nota_app;
 #define MAXCH 40
 #define EPOCH 1767225600L /* 2026-01-01 00:00 UTC: every schedule counts from here */
 #define ROWH 104
-#define AHEAD 4           /* programs in each channel's EDL line */
+#define AHEAD 2           /* programs in each channel's EDL line: mpv opens every part of a line when it is loaded, so
+                             each zap opened 4 files on the server with 4 (measured) - 2 keeps zapping quick, and the
+                             lines are kept fresh while playing anyway (on_tick) */
+#define MIN_DUR 60        /* titles without a known length (or shorter) are left out: the schedule needs the length */
 
 typedef struct {
     char name[128];
     int *items;           /* indexes into lib, in schedule order */
+    double *at;           /* where each program starts in one round (seconds): on_air searches it */
     int n;
     double total;         /* one round, seconds */
 } Channel;
@@ -43,7 +47,7 @@ static unsigned hash(const char *s) { unsigned h = 2166136261u; for (; *s; s++) 
 static unsigned rnd(unsigned *st) { *st ^= *st << 13; *st ^= *st >> 17; *st ^= *st << 5; return *st; }
 
 static void ch_free(void) {
-    for (int i = 0; i < nch; i++) free(ch[i].items);
+    for (int i = 0; i < nch; i++) { free(ch[i].items); free(ch[i].at); }
     nch = 0;
 }
 
@@ -52,18 +56,28 @@ static void ch_add(const char *name, bool (*match)(const LibItem *, const void *
     Channel *c = &ch[nch];
     memset(c, 0, sizeof *c);
     snprintf(c->name, sizeof c->name, "%s", name);
+    int cap = 0;
+    for (int i = 0; i < nlib; i++) cap += lib[i].dur >= MIN_DUR && match(&lib[i], ud);
+    if (cap < 2) return;
+    c->items = xmalloc(sizeof *c->items * cap);
     for (int i = 0; i < nlib; i++) {
-        if (!match(&lib[i], ud)) continue;
-        c->items = xrealloc(c->items, sizeof *c->items * (c->n + 1));
+        if (lib[i].dur < MIN_DUR || !match(&lib[i], ud)) continue;
         c->items[c->n++] = i;
         c->total += lib[i].dur;
     }
-    if (c->n < 2 || c->total < 3600) { free(c->items); return; }
+    if (c->total < 3600) { free(c->items); c->items = NULL; return; }
     if (!keep_order) { /* the same shuffle every time: the seed is the name */
         unsigned st = hash(name) | 1;
         for (int i = c->n - 1; i > 0; i--) { int k = (int)(rnd(&st) % (unsigned)(i + 1)); int t = c->items[i]; c->items[i] = c->items[k]; c->items[k] = t; }
     }
     nch++;
+}
+
+/* the start of each program in one round, after the order is final (series are sorted after ch_add) */
+static void ch_times(Channel *c) {
+    c->at = xmalloc(sizeof *c->at * c->n);
+    double t = 0;
+    for (int i = 0; i < c->n; i++) { c->at[i] = t; t += lib[c->items[i]].dur; }
 }
 
 static bool m_movie(const LibItem *it, const void *ud) { return it->movie; }
@@ -93,18 +107,18 @@ static int count_of(Count **c, int *n, const char *name, double secs) {
 static void build_channels(void) {
     ch_free();
     int movies = 0;
-    for (int i = 0; i < nlib; i++) movies += lib[i].movie;
+    for (int i = 0; i < nlib; i++) movies += lib[i].movie && lib[i].dur >= MIN_DUR;
     if (movies >= 5) ch_add(T("All movies"), m_movie, NULL, false);
     /* genres with at least 8 movies, the biggest first (at most 8) */
     Count *g = NULL; int ng = 0;
-    for (int i = 0; i < nlib; i++) if (lib[i].movie && lib[i].genre[0]) count_of(&g, &ng, lib[i].genre, lib[i].dur);
+    for (int i = 0; i < nlib; i++) if (lib[i].movie && lib[i].genre[0] && lib[i].dur >= MIN_DUR) count_of(&g, &ng, lib[i].genre, lib[i].dur);
     if (ng > 1) qsort(g, ng, sizeof *g, count_cmp);
     for (int i = 0, k = 0; i < ng && k < 8; i++) if (g[i].n >= 8) { ch_add(g[i].name, m_genre, g[i].name, false); k++; }
     free(g);
     /* decades with at least 8 movies */
     for (int d = 1950; d <= 2020; d += 10) {
         int n = 0;
-        for (int i = 0; i < nlib; i++) n += lib[i].movie && lib[i].year >= d && lib[i].year < d + 10;
+        for (int i = 0; i < nlib; i++) n += lib[i].movie && lib[i].dur >= MIN_DUR && lib[i].year >= d && lib[i].year < d + 10;
         if (n < 8) continue;
         char name[64];
         snprintf(name, sizeof name, T("%d's movies"), d >= 2000 ? d : d % 100); /* 80s, 2000s */
@@ -112,7 +126,7 @@ static void build_channels(void) {
     }
     /* series with at least 15 episodes, in episode order */
     Count *s = NULL; int ns = 0;
-    for (int i = 0; i < nlib; i++) if (!lib[i].movie && lib[i].series[0]) count_of(&s, &ns, lib[i].series, lib[i].dur);
+    for (int i = 0; i < nlib; i++) if (!lib[i].movie && lib[i].series[0] && lib[i].dur >= MIN_DUR) count_of(&s, &ns, lib[i].series, lib[i].dur);
     if (ns > 1) qsort(s, ns, sizeof *s, count_cmp);
     for (int i = 0; i < ns && nch < MAXCH; i++) {
         if (s[i].n < 15) continue;
@@ -121,19 +135,22 @@ static void build_channels(void) {
         if (nch > before && ch[nch - 1].n > 1) qsort(ch[nch - 1].items, ch[nch - 1].n, sizeof(int), ep_cmp);
     }
     free(s);
+    for (int i = 0; i < nch; i++) ch_times(&ch[i]);
 }
 
 /* the program on channel c at time t: its index in c->items and how far into it (seconds) */
 static int on_air(const Channel *c, time_t t, double *into, time_t *started) {
     double pos = fmod((double)(t - EPOCH), c->total);
-    for (int i = 0; i < c->n; i++) {
-        double d = lib[c->items[i]].dur;
-        if (pos < d) { *into = pos; if (started) *started = t - (time_t)pos; return i; }
-        pos -= d;
+    if (pos < 0) pos += c->total;
+    int lo = 0, hi = c->n - 1; /* the last program that starts at or before pos (the guide asks for every row each frame) */
+    while (lo < hi) {
+        int mid = (lo + hi + 1) / 2;
+        if (c->at[mid] <= pos) lo = mid;
+        else hi = mid - 1;
     }
-    *into = 0;
-    if (started) *started = t;
-    return 0;
+    *into = pos - c->at[lo];
+    if (started) *started = t - (time_t)*into;
+    return lo;
 }
 
 static bool hidden(const char *name) {
@@ -200,11 +217,44 @@ static void load_lib(bool force) {
 }
 
 /* ---------- playback ---------- */
-typedef struct { int *vis, n, cur; } PlayCtx;
+/* Each playlist line covers only AHEAD programs from the moment it was written (t0), so the app keeps the lines fresh
+ * while playing (mpv 0.38+ loadfile insert-at, checked against mpv 0.41 with short clips):
+ *   - zapping to a channel: mpv's "start" is set to now - t0 of that line first, so it starts at the right second
+ *     even when the playlist was written long ago (before, it started where the program was at t0)
+ *   - the playing line is near its end: a fresh line for now is loaded in its place (before, mpv went on to the next
+ *     channel after about 4 programs)
+ *   - other lines that will soon run out are rewritten in the background, one at a time */
+typedef struct {
+    int *vis, n, cur;
+    time_t *t0;           /* when each line was written: its timeline 0 */
+    double *cover;        /* seconds each line covers from t0 */
+    double quiet_until;   /* app_time: the playlist is being changed, its position events are not zaps */
+    double next_check;    /* app_time of the next background check */
+} PlayCtx;
 
 static void edl_add(FILE *f, const char *url, double start) {
     fprintf(f, "%%%zu%%%s", strlen(url), url);
     if (start > 1) fprintf(f, ",start=%.0f", start);
+}
+
+/* "edl://..." for channel c from now on (malloc'ed); *cover = how many seconds it plays */
+static char *edl_line(const Channel *c, time_t now, double *cover) {
+    char *buf = NULL;
+    size_t len = 0;
+    FILE *f = open_memstream(&buf, &len);
+    if (!f) return NULL;
+    double into;
+    int i = on_air(c, now, &into, NULL);
+    fputs("edl://", f);
+    *cover = 0;
+    for (int a = 0; a < AHEAD && a < c->n; a++) {
+        const LibItem *it = &lib[c->items[(i + a) % c->n]];
+        if (a) fputc(';', f);
+        edl_add(f, it->url, a == 0 ? into : 0);
+        *cover += it->dur - (a == 0 && into > 1 ? into : 0);
+    }
+    fclose(f);
+    return buf;
 }
 
 static void label_of(const LibItem *it, char *out, size_t n) {
@@ -213,10 +263,7 @@ static void label_of(const LibItem *it, char *out, size_t n) {
     else snprintf(out, n, "%s · %s", it->series, it->title);
 }
 
-static void on_channel(void *ud, int idx) {
-    PlayCtx *pc = ud;
-    if (idx < 0 || idx >= pc->n) return;
-    pc->cur = idx;
+static void show_channel(PlayCtx *pc, int idx) {
     const Channel *c = &ch[pc->vis[idx]];
     double into;
     const LibItem *it = &lib[c->items[on_air(c, time(NULL), &into, NULL)]];
@@ -226,27 +273,94 @@ static void on_channel(void *ud, int idx) {
     player_osd(msg, 4000);
 }
 
+/* the next file mpv loads starts this far into its timeline: where line idx is now */
+static void set_start(PlayCtx *pc, int idx) {
+    if (idx < 0 || idx >= pc->n) return;
+    double s = difftime(time(NULL), pc->t0[idx]);
+    if (s < 1) s = 0;
+    char b[32];
+    snprintf(b, sizeof b, "%.0f", s);
+    player_cmd((const char *[]){"set", "start", b, NULL});
+}
+
+/* a fresh line for channel idx in its place in the playlist; play = it is the one playing (loaded again at once) */
+static void replace_line(PlayCtx *pc, int idx, bool play) {
+    time_t now = time(NULL);
+    double cover;
+    char *line = edl_line(&ch[pc->vis[idx]], now, &cover);
+    if (!line) return;
+    char at[16], old[16];
+    snprintf(at, sizeof at, "%d", idx);
+    snprintf(old, sizeof old, "%d", idx + 1);
+    pc->quiet_until = app_time() + 2;
+    pc->t0[idx] = now;
+    pc->cover[idx] = cover;
+    if (play) player_cmd((const char *[]){"set", "start", "0", NULL});
+    player_cmd((const char *[]){"loadfile", line, "insert-at", at, NULL});
+    /* insert-at-play only plays when nothing is playing; play-index switches at once, so the old line (now idx + 1)
+       is no longer the current one when it is removed - removing the playing line would go on to the next channel */
+    if (play) player_cmd((const char *[]){"playlist-play-index", at, NULL});
+    player_cmd((const char *[]){"playlist-remove", old, NULL});
+    explicit_bzero(line, strlen(line)); /* the addresses include the login */
+    free(line);
+}
+
+static void on_channel(void *ud, int idx) {
+    PlayCtx *pc = ud;
+    if (idx < 0 || idx >= pc->n) return;
+    pc->cur = idx; /* the last event is always the real position, also after our own changes */
+    if (app_time() < pc->quiet_until) return; /* our own insert/remove moved the position for a moment */
+    set_start(pc, idx); /* number keys: no preview came first */
+    show_channel(pc, idx);
+}
+
+/* browsing with up/down: called before mpv switches */
+static void on_preview(void *ud, int idx) { set_start(ud, idx); }
+
+static void on_tick(void *ud) {
+    PlayCtx *pc = ud;
+    double t = app_time();
+    if (t < pc->quiet_until || pc->cur < 0 || pc->cur >= pc->n) return;
+    double pos, dur;
+    bool paused;
+    /* the playing line is about to end: mpv would go on to the next channel */
+    if (player_state(&pos, &dur, &paused) && !paused && dur > 10 && pos > 5 && pos > dur - 1.5) {
+        replace_line(pc, pc->cur, true);
+        show_channel(pc, pc->cur);
+        pc->quiet_until = t + 5; /* the old position/duration are reported until the new line has loaded */
+        return;
+    }
+    if (t < pc->next_check) return;
+    pc->next_check = t + 20;
+    time_t now = time(NULL);
+    for (int k = 0; k < pc->n; k++) { /* one line at a time: it ends within 10 minutes (half its length if shorter) */
+        double margin = fmin(600, pc->cover[k] / 2);
+        if (k != pc->cur && difftime(now, pc->t0[k]) + margin > pc->cover[k]) { replace_line(pc, k, false); break; }
+    }
+}
+
 static void play_channels(const int *vis, int n, int start) {
     const char *path = "/tmp/notatv-channels.m3u";
     FILE *f = fopen(path, "w");
     if (!f) return;
+    PlayCtx pc = {0};
+    pc.n = n;
+    pc.cur = start;
+    pc.vis = xmalloc(sizeof *pc.vis * n);
+    memcpy(pc.vis, vis, sizeof *pc.vis * n);
+    pc.t0 = xcalloc(n, sizeof *pc.t0);
+    pc.cover = xcalloc(n, sizeof *pc.cover);
+    pc.next_check = app_time() + 20;
     fprintf(f, "#EXTM3U\n");
     time_t now = time(NULL);
     for (int k = 0; k < n; k++) {
-        const Channel *c = &ch[vis[k]];
-        double into;
-        int i = on_air(c, now, &into, NULL);
-        fprintf(f, "#EXTINF:-1,%s\nedl://", c->name);
-        for (int a = 0; a < AHEAD && a < c->n; a++) {
-            if (a) fputc(';', f);
-            edl_add(f, lib[c->items[(i + a) % c->n]].url, a == 0 ? into : 0);
-        }
-        fputc('\n', f);
+        char *line = edl_line(&ch[vis[k]], now, &pc.cover[k]);
+        pc.t0[k] = now;
+        fprintf(f, "#EXTINF:-1,%s\n%s\n", ch[vis[k]].name, line ? line : "");
+        if (line) explicit_bzero(line, strlen(line));
+        free(line);
     }
     fclose(f);
-    int *v = xmalloc(sizeof *v * n);
-    memcpy(v, vis, sizeof *v * n);
-    PlayCtx pc = {v, n, start};
     static const char *extra[] = {"--loop-playlist=inf", "--prefetch-playlist=no", NULL};
     PlayRequest rq = {0};
     rq.url = path;
@@ -255,11 +369,15 @@ static void play_channels(const int *vis, int n, int start) {
     rq.playlist_start = start;
     rq.playlist_n = n;
     rq.channel_changed = on_channel;
+    rq.channel_preview = on_preview;
+    rq.tick = on_tick;
     rq.ud = &pc;
     rq.extra = extra;
-    on_channel(&pc, start);
+    show_channel(&pc, start);
     player_run(&rq);
-    free(v);
+    free(pc.vis);
+    free(pc.t0);
+    free(pc.cover);
     unlink(path); /* the addresses in it include the login */
 }
 
@@ -410,12 +528,14 @@ static void ch_forget(void) {
 /* signed out of Plex or Jellyfin: its titles (and their logins) leave memory at once */
 static void ch_tick(void) {
     static double next;
-    if (!lib || app_time() < next) return;
+    if (lib_at < 0 || app_time() < next) return; /* nothing fetched yet: nothing to check */
     next = app_time() + 2;
+    /* also when the library came back empty: signing in to Plex/Jellyfin afterwards fetches it again at once,
+       instead of "Not enough for a channel" for 6 hours */
     if (source_mask() != lib_mask) {
-        SDL_Log("channels: et bibliotek er logget ud - kanalerne laves igen");
+        SDL_Log("channels: et bibliotek er logget ind eller ud - kanalerne laves igen");
         ch_free();
-        explicit_bzero(lib, sizeof *lib * nlib);
+        if (lib) explicit_bzero(lib, sizeof *lib * nlib);
         free(lib);
         lib = NULL;
         nlib = 0;

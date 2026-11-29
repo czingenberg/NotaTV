@@ -22,7 +22,8 @@ src/apps/<id>/
                     1.0 boxes to App Store apps - nothing is ticked beforehand in the setup guide),
                     changes: what is new in this version (see below), and nonfree: true when the app
                     needs closed software (e.g. a DRM module) - the App Store only lists it when the user
-                    ticks "Show apps that need closed software" (cfg store_nonfree)
+                    ticks "Show apps that need closed software" (cfg store_nonfree), and experimental: true
+                    when the app is not fully tested yet - the App Store lists it under "Experimental apps"
                     helpers: programs in the package besides app.so (built by <id>/app.mk via APP_EXTRA,
                     stripped by apps-catalog.py), e.g. tv2's wvserve
   *.c, <id>.h       the app (any number of files; <id>.h has what the files share)

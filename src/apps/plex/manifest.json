@@ -1,6 +1,6 @@
 {
   "id": "plex",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "api": 2,
   "name": "Plex",
   "desc": "Movies and shows from your Plex server",
@@ -11,9 +11,10 @@
   "order": 20,
   "default": true,
   "changes": {
-    "summary": "Your library can become TV channels",
+    "summary": "Surround and subtitles",
     "points": [
-      "The Channels app can make TV channels from your Plex movies and shows"
+      "When the server converts a movie with surround sound, Plex now asks for surround instead of stereo",
+      "Search subtitles now uses your server first, so no OpenSubtitles key is needed"
     ]
   }
 }

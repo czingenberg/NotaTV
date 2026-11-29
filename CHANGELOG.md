@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.0.34
+
+> **In short:** A new phone page, subtitles without a key in Plex and Jellyfin, and Channels that zap quicker.
+> - The phone page is new: swipe to move, type on the TV as you write, and see what is playing
+> - Search subtitles asks your own Plex or Jellyfin server first - no OpenSubtitles key needed
+> - Plex asks for surround sound when the server converts a film; Channels zap quicker and keep running
+
+<!-- tldr:da
+Kort: En ny telefonside, undertekster uden nøgle i Plex og Jellyfin, og Kanaler der zapper hurtigere.
+- Telefonsiden er ny: swipe for at flytte, skriv på TV'et mens du skriver, og se hvad der spiller
+- Søg undertekster spørger først din egen Plex- eller Jellyfin-server - ingen OpenSubtitles-nøgle nødvendig
+- Plex beder om surround-lyd, når serveren omregner en film; Kanaler zapper hurtigere og kører videre
+-->
+
+**Phone page**
+- Rebuilt from scratch with three tabs: Remote, Set up and More.
+- Remote: a touch area - swipe to move (keep the finger still to keep going), tap to select - or buttons; Back, Home, Menu, Play/pause.
+- While something plays: title, position, play/pause and ±10 s (Live TV: channel up/down), and volume.
+- When a text field opens on the TV, the phone opens its own: what you type shows on the TV at once, and *Done* finishes it.
+- Set up (Live TV, YouTube, network drive) empties the fields once they are sent and says when to approve on the TV.
+- What the page learns from the TV comes back encrypted with the QR code's key; the box only tells it while a phone page is open.
+- Keys sent close together are no longer lost, and they reach the TV faster.
+
+**Home screen**
+- The carousel shows *Continue watching* / *Recent channels* for the app in focus again.
+
+**Apps**
+- Plex 1.0.13: surround sound when the server converts a film with 5.1; subtitle search via the server.
+- Jellyfin 1.0.12: subtitle search via the server (needs a subtitle plugin on the server).
+- Channels 1.0.1: a channel no longer jumps to the next one after a few programs, zapping back starts where the channel is now, zapping is quicker, and titles without a known length are left out.
+
 ## 1.0.33
 
 > **In short:** A new on-screen keyboard, problem reports from the box, and Live TV that follows when you zap.

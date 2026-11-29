@@ -229,9 +229,6 @@ msgstr "Ryd"
 msgid "Code"
 msgstr "Kode"
 
-msgid "Code from the TV"
-msgstr "Kode fra TV'et"
-
 msgid "Code: %06u\n\nDoes the code match the one on %s?"
 msgstr "Kode: %06u\n\nPasser koden med den på %s?"
 
@@ -454,9 +451,6 @@ msgstr "Hvis boksen ikke starter (sort skærm i over 2 minutter): sluk og tænd 
 msgid "Import subscriptions"
 msgstr "Importér abonnementer"
 
-msgid "Import your subscriptions: go to <b>takeout.google.com</b>, choose only \"YouTube and YouTube Music\" → \"subscriptions\", download and choose the file <b>subscriptions.csv</b> here. No login on the TV needed."
-msgstr "Importér dine abonnementer: gå til <b>takeout.google.com</b>, vælg kun \"YouTube og YouTube Music\" → \"abonnementer\", download og vælg filen <b>subscriptions.csv</b> her. Kræver ingen login på TV'et."
-
 msgid "Installing…"
 msgstr "Installerer…"
 
@@ -498,9 +492,6 @@ msgstr "Som Apple TV: faste værdier (MaxCLL 4000) - lysere på mange TV. Filmen
 
 msgid "LISTENING"
 msgstr "LYTTER"
-
-msgid "Live TV (IPTV)"
-msgstr "Live TV (IPTV)"
 
 msgid "Live TV playlist"
 msgstr "Live TV-playliste"
@@ -681,9 +672,6 @@ msgstr "Åbn"
 
 msgid "Open a text field on the TV first"
 msgstr "Åbn et tekstfelt på TV'et først"
-
-msgid "Open a text field on the TV first (e.g. search or password)."
-msgstr "Åbn et tekstfelt på TV'et først (fx søgning eller kodeord)."
 
 msgid "Open Bluetooth on your phone and choose \"%s\""
 msgstr "Åbn Bluetooth på telefonen og vælg \"%s\""
@@ -886,9 +874,6 @@ msgstr "Send HDR-signal til TV'et for HDR-indhold"
 msgid "Send Dolby/DTS unchanged to a receiver or soundbar"
 msgstr "Send Dolby/DTS uændret til receiver eller soundbar"
 
-msgid "Send to TV"
-msgstr "Send til TV"
-
 msgid "Sent"
 msgstr "Sendt"
 
@@ -985,9 +970,6 @@ msgstr "Teknisk info"
 msgid "Text received from phone"
 msgstr "Tekst modtaget fra telefon"
 
-msgid "Text…"
-msgstr "Tekst…"
-
 msgid "the app list failed"
 msgstr "app-listen fejlede"
 
@@ -1072,9 +1054,6 @@ msgstr "Tænd TV når boksen tænder"
 msgid "Type from your phone: http://%s"
 msgstr "Skriv fra telefonen: http://%s"
 
-msgid "Type text on the TV"
-msgstr "Skriv tekst til TV"
-
 msgid "Unpacking…"
 msgstr "Pakker ud…"
 
@@ -1141,9 +1120,6 @@ msgstr "Forkert kode"
 msgid "Wrong code from the phone page (%s)"
 msgstr "Forkert kode fra telefon-siden (%s)"
 
-msgid "Xtream Codes login"
-msgstr "Xtream Codes-login"
-
 msgid "Xtream password"
 msgstr "Xtream-kodeord"
 
@@ -1161,12 +1137,6 @@ msgstr "Du har allerede den nyeste version"
 
 msgid "You have the latest version (%s)"
 msgstr "Du har den nyeste version (%s)"
-
-msgid "YouTube account (optional)"
-msgstr "YouTube-konto (valgfri)"
-
-msgid "YouTube subscriptions"
-msgstr "YouTube-abonnementer"
 
 msgid "Previous version restored"
 msgstr "Forrige version er sat tilbage"
@@ -1259,7 +1229,7 @@ msgid "Sign out of OpenSubtitles"
 msgstr "Log ud af OpenSubtitles"
 
 msgid "The TV does not accept it (check its sound output, e.g. Bitstream)"
-msgstr "Tv'et tager ikke imod det (tjek tv'ets lydudgang, fx Bitstream)"
+msgstr "Tv'et tager ikke imod det (tjek TV'ets lydudgang, fx Bitstream)"
 
 msgid "Install and uninstall apps"
 msgstr "Installér og afinstallér apps"
@@ -1563,9 +1533,6 @@ msgstr "Åbn http://%s på en telefon eller computer på samme netværk, indtast
 
 msgid "Troubleshooting"
 msgstr "Fejlfinding"
-
-msgid "The box's logs as one file, to send to whoever helps you. Passwords and logins are removed. For more details: turn on Settings → Advanced → Troubleshooting log on the TV, make the problem happen, then download."
-msgstr "Boksens logfiler i én fil, som du kan sende til den, der hjælper dig. Adgangskoder og logins fjernes. Flere detaljer: slå Indstillinger → Avanceret → Fejlfindingslog til på TV'et, få fejlen til at ske, og hent så filerne."
 
 msgid "Download logs"
 msgstr "Hent logfiler"
@@ -1933,12 +1900,6 @@ msgstr "Ny QR-kode?"
 msgid "Phones that scanned the old one can no longer send anything until they scan the new one."
 msgstr "Telefoner, der har scannet den gamle, kan ikke sende noget, før de scanner den nye."
 
-msgid "Scan the QR code on the TV with the phone's camera (Settings → Network → Connect a phone). Then everything is sent encrypted."
-msgstr "Scan QR-koden på TV'et med telefonens kamera (Indstillinger → Netværk → Forbind en telefon). Så sendes alt krypteret."
-
-msgid "Or enter the phone page code (keys and text only - logins need the QR code):"
-msgstr "Eller skriv telefonsidens kode (kun taster og tekst - logins kræver QR-koden):"
-
 msgid "The QR code is old - scan the new one on the TV (Settings → Network → Connect a phone)"
 msgstr "QR-koden er gammel - scan den nye på TV'et (Indstillinger → Netværk → Forbind en telefon)"
 
@@ -1955,10 +1916,10 @@ msgid "Scan the QR code on the TV first (Settings → Network → Connect a phon
 msgstr "Scan først QR-koden på TV'et (Indstillinger → Netværk → Forbind en telefon) - logins sendes kun krypteret"
 
 msgid "For 4K at 60 Hz, plug the TV into the HDMI port next to the power socket"
-msgstr "Sæt tv'et i HDMI-porten ved strømstikket for at få 4K i 60 Hz"
+msgstr "Sæt TV'et i HDMI-porten ved strømstikket for at få 4K i 60 Hz"
 
 msgid "The TV does not offer 4K at 60 Hz on this input. Turn on the enhanced HDMI format for the input in the TV's settings, and use an Ultra High Speed HDMI cable"
-msgstr "Tv'et tilbyder ikke 4K i 60 Hz på denne indgang. Slå forbedret HDMI-format til for indgangen i tv'ets indstillinger, og brug et Ultra High Speed HDMI-kabel"
+msgstr "Tv'et tilbyder ikke 4K i 60 Hz på denne indgang. Slå forbedret HDMI-format til for indgangen i TV'ets indstillinger, og brug et Ultra High Speed HDMI-kabel"
 
 msgid "Can you see this?"
 msgstr "Kan du se det her?"
@@ -2085,3 +2046,157 @@ msgstr "Hvad gik galt? (du kan lade det stå tomt)"
 
 msgid "This is sent to the NotaTV developers: your description, the version (%s), the box (%s), how long it has been on, and the last lines of the log. Addresses, codes and logins are removed first. Nothing else, and no settings."
 msgstr "Dette sendes til NotaTV-udviklerne: din beskrivelse, versionen (%s), boksen (%s), hvor længe den har været tændt, og de sidste linjer af loggen. Adresser, koder og logins fjernes først. Intet andet og ingen indstillinger."
+
+msgid "Connect to your TV"
+msgstr "Forbind til dit TV"
+
+msgid "Use the phone as a remote, type on the TV and set up apps."
+msgstr "Brug telefonen som fjernbetjening, skriv på TV'et og sæt apps op."
+
+msgid "On the TV: Settings → Network → Connect a phone"
+msgstr "På TV'et: Indstillinger → Netværk → Forbind en telefon"
+
+msgid "Scan the QR code with the phone's camera"
+msgstr "Scan QR-koden med telefonens kamera"
+
+msgid "or use the code"
+msgstr "eller brug koden"
+
+msgid "With the code you can use the remote and type text. Logins and passwords can only be sent with the QR code - then everything is encrypted."
+msgstr "Med koden kan du bruge fjernbetjeningen og skrive tekst. Logins og adgangskoder kan kun sendes med QR-koden - så er alt krypteret."
+
+msgid "Type"
+msgstr "Skriv"
+
+msgid "LIVE"
+msgstr "DIREKTE"
+
+msgid "Back 10 s"
+msgstr "Tilbage 10 s"
+
+msgid "Play/pause"
+msgstr "Afspil/pause"
+
+msgid "Forward 10 s"
+msgstr "Frem 10 s"
+
+msgid "Swipe"
+msgstr "Swipe"
+
+msgid "Buttons"
+msgstr "Knapper"
+
+msgid "Swipe to move. Tap to select."
+msgstr "Swipe for at flytte. Tryk for at vælge."
+
+msgid "Menu"
+msgstr "Menu"
+
+
+msgid "Mute"
+msgstr "Lyd fra"
+
+msgid "Type on the TV"
+msgstr "Skriv på TV'et"
+
+msgid "Logins can only be sent with the QR code. On the TV: Settings → Network → Connect a phone, and scan it with the camera."
+msgstr "Logins kan kun sendes med QR-koden. På TV'et: Indstillinger → Netværk → Forbind en telefon, og scan den med kameraet."
+
+msgid "Live TV"
+msgstr "Live TV"
+
+msgid "Live TV channels"
+msgstr "Live TV-kanaler"
+
+msgid "A playlist (M3U) or an Xtream Codes login"
+msgstr "En playliste (M3U) eller et Xtream Codes-login"
+
+msgid "Playlist"
+msgstr "Playliste"
+
+msgid "Xtream Codes"
+msgstr "Xtream Codes"
+
+msgid "From Google Takeout - no login needed"
+msgstr "Fra Google Takeout - uden login"
+
+msgid "Add a YouTube account"
+msgstr "Tilføj en YouTube-konto"
+
+msgid "Optional - for your own recommendations"
+msgstr "Valgfrit - til dine egne anbefalinger"
+
+msgid "Media"
+msgstr "Medier"
+
+msgid "Films and music from a NAS or a PC"
+msgstr "Film og musik fra en NAS eller en pc"
+
+msgid "Nothing is saved before you approve it on the TV."
+msgstr "Intet gemmes, før du godkender det på TV'et."
+
+msgid "One file to send to whoever helps you - passwords and logins are removed"
+msgstr "Én fil, du kan sende til den, der hjælper dig - adgangskoder og logins er fjernet"
+
+msgid "For more details: turn on Settings → Advanced → Troubleshooting log on the TV, make the problem happen, then download."
+msgstr "Flere detaljer: slå Indstillinger → Avanceret → Fejlfindingslog til på TV'et, få fejlen til at ske, og hent så filen."
+
+msgid "Disconnect this phone"
+msgstr "Afbryd denne telefon"
+
+msgid "Remote"
+msgstr "Fjernbetjening"
+
+msgid "Set up"
+msgstr "Opsætning"
+
+msgid "More"
+msgstr "Mere"
+
+msgid "Close"
+msgstr "Luk"
+
+msgid "Go to <b>takeout.google.com</b>, choose only \"YouTube and YouTube Music\" → \"subscriptions\", download it and choose the file <b>subscriptions.csv</b> here."
+msgstr "Gå til <b>takeout.google.com</b>, vælg kun \"YouTube og YouTube Music\" → \"abonnementer\", hent filen og vælg <b>subscriptions.csv</b> her."
+
+msgid "Encrypted with the QR code"
+msgstr "Krypteret med QR-koden"
+
+msgid "Connected with the code"
+msgstr "Forbundet med koden"
+
+msgid "Everything you send is encrypted."
+msgstr "Alt, du sender, er krypteret."
+
+msgid "Scan the QR code on the TV to send logins."
+msgstr "Scan QR-koden på TV'et for at sende logins."
+
+msgid "Sleeping"
+msgstr "I dvale"
+
+msgid "Connected · encrypted"
+msgstr "Forbundet · krypteret"
+
+msgid "Shows on the TV while you type"
+msgstr "Vises på TV'et, mens du skriver"
+
+msgid "Open a text field on the TV first (e.g. search or password)"
+msgstr "Åbn først et tekstfelt på TV'et (fx søgning eller adgangskode)"
+
+msgid "The text field on the TV"
+msgstr "Tekstfeltet på TV'et"
+
+msgid "Sent - approve it on the TV"
+msgstr "Sendt - godkend det på TV'et"
+
+msgid "Lower"
+msgstr "Lavere"
+
+msgid "Louder"
+msgstr "Højere"
+
+msgid "Previous channel"
+msgstr "Forrige kanal"
+
+msgid "Next channel"
+msgstr "Næste kanal"

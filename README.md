@@ -40,12 +40,15 @@ NotaTV is its own Linux distribution (Buildroot) with its own user interface, wr
 - **Seerr** and **Flimmer**: find and request movies and series
 - **Music** from your phone via **AirPlay** and **Bluetooth**, and **Radio** from the whole world
 - **Game streaming** from a PC with Sunshine (Moonlight protocol, ~11 ms on the box)
-- **Weather**, **Electricity price** and **Tesla** (from your own TeslaMate)
+- **Weather**, **Electricity price** and **Tesla** (all your cars from your own TeslaMate)
+- **Experimental apps**: **Immich** photos (also in the screensaver), **Home Assistant**, **Cameras** with a doorbell
+  view, **Channels** (your own TV channels from Plex/Jellyfin) and **Retro games**
 - **Casting**: DLNA, YouTube cast, Jellyfin "Play On", AirPlay screen mirroring
 - **Media player** for USB drives, SMB and NFS shares
 - **HDMI-CEC**: your TV remote controls the box
 - A **phone page** for typing, remote control and setup, connected with a QR code and encrypted
-- **English and Danish** user interface
+- **English and Danish** user interface, and an on-screen keyboard you scroll through like on Apple TV
+- **Problem reports** from *Settings → System*: you see what is sent, and addresses, codes and logins are removed on the box
 
 Platform: **Raspberry Pi 4 and Pi 5** (one image for both; the Pi 5 support is new and not fully tested yet).
 

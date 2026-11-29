@@ -178,16 +178,15 @@ static void copy_item(HomeItem *d, const HomeItem *s) {
     d->logo = str_dup(s->logo);
 }
 
-/* The row below the apps (an app's "Continue watching", "Recent channels" ...) is switched off (9/11, the user:
- * no longer useful on the home screen). The code stays so it can come back - STATUS Debat. 0 = no row is shown and
- * the apps' rows are not fetched. */
-#define HOME_APP_ROWS 0
-/* The grid's banner still shows what you can continue, so it needs the apps' data (without showing a row) */
-static bool home_fetch(void) { return HOME_APP_ROWS || !carousel(); }
+/* The row below the apps (an app's "Continue watching", "Recent channels" ...): only in the carousel (29/11, the
+ * user). In the grid it was switched off 9/11 (no longer useful there under 3 rows of apps). */
+static bool home_rows(void) { return carousel(); }
+/* the apps' data is always fetched: the carousel shows the row, the grid's banner shows what you can continue */
+static bool home_fetch(void) { return true; }
 
 /* row 2 per app: title (NULL = no row) */
 static const char *cont_title(const NotaApp *a) {
-    return HOME_APP_ROWS && a && a->row ? T(a->row_title ? a->row_title : a->name) : NULL;
+    return home_rows() && a && a->row ? T(a->row_title ? a->row_title : a->name) : NULL;
 }
 
 /* the row below the apps: the focused app's, if it has one. Moving DOWN onto an app without a row keeps the row of
@@ -604,8 +603,9 @@ static void home_draw(Screen *s) {
         text_draw(F_REG, 26, UI_W / 2, UI_H - 70, C_TEXT, AL_CENTER, T("Move with the arrows · OK when you are done"));
         return;
     }
-    if (HOME_APP_ROWS && h->n_cont > 0) {
-        float ry = APPS_Y + (grid_rows() - 1) * TILE_PITCH + 244 - shift;
+    if (home_rows() && h->n_cont > 0) {
+        /* carousel: under the names of the big tiles; it peeks in at the bottom until you move down to it */
+        float ry = (car ? CAR_Y + CAR_H * (1 + CAR_GROW) / 2 + 132 : APPS_Y + (grid_rows() - 1) * TILE_PITCH + 244) - shift;
         text_draw(F_SEMI, 30, MARGIN, ry - 48, h->row == 1 ? C_TEXT : C_TEXT2, AL_LEFT, cont_title(h->cont_app));
         clip_push(0, ry - 20, UI_W, 420);
         float iw = 420, ih = 236, gap2 = 32;
@@ -724,7 +724,7 @@ static bool home_input(Screen *s, const InputEvent *ev) {
         if (h->row == 0) {
             int cols = grid_cols();
             if (h->col / cols + 1 < grid_rows()) { h->col = h->col + cols < n_vis ? h->col + cols : n_vis - 1; h->keep_row = true; }
-            else if (HOME_APP_ROWS && h->n_cont > 0) h->row = 1;
+            else if (home_rows() && h->n_cont > 0) h->row = 1;
         }
         return true;
     case A_UP:

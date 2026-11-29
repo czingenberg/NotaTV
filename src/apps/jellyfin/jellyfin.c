@@ -397,15 +397,145 @@ static void jf_streams(const JItem *j, JStreams *t) {
     cJSON_Delete(info);
 }
 
-/* OpenSubtitles search in the player menu (the shell does the search and the download) */
+/* ---------- subtitles (STATUS 130) ----------
+ * First the Jellyfin server's own search (/Items/{id}/RemoteSearch/Subtitles - needs a subtitle plugin on the server,
+ * e.g. Open Subtitles, and the user's "manage subtitles" right). Choosing one makes the server download it next to the
+ * file; it then shows up as a new subtitle stream, which is fetched as .srt. Then OpenSubtitles with the user's own
+ * key, if one is set. Runs in the player's subtitle thread, one at a time. */
+static struct {
+    char id[64];
+    char *rid[24];  /* the server's result ids */
+    int n;          /* how many of the labels are the server's */
+    int known[64], n_known; /* subtitle stream indexes before (to find the new one) */
+} jsub;
+
+static void jsub_clear(void) {
+    for (int i = 0; i < jsub.n; i++) free(jsub.rid[i]);
+    memset(&jsub, 0, sizeof jsub);
+}
+
+/* the subtitle streams' indexes (and the media source id) */
+static int jsub_streams(int *out, int max, char *msid, size_t msn) {
+    char *path = str_printf("/Users/%s/Items/%s", jf_uid(), jsub.id);
+    cJSON *j = jf_get_sync("GET", path, NULL, 15);
+    free(path);
+    cJSON *ms = cJSON_GetArrayItem(cJSON_GetObjectItem(j, "MediaSources"), 0);
+    if (msid) snprintf(msid, msn, "%s", cJSON_GetStringValue(cJSON_GetObjectItem(ms, "Id")) ? cJSON_GetStringValue(cJSON_GetObjectItem(ms, "Id")) : jsub.id);
+    int n = 0;
+    cJSON *st;
+    cJSON_ArrayForEach(st, cJSON_GetObjectItem(ms ? ms : j, "MediaStreams")) {
+        const char *t = cJSON_GetStringValue(cJSON_GetObjectItem(st, "Type"));
+        if (t && !strcmp(t, "Subtitle") && n < max) out[n++] = (int)json_num(st, "Index");
+    }
+    cJSON_Delete(j);
+    return n;
+}
+
+/* the languages to search in: 3 letters (Jellyfin's codes), from the player's subtitle setting, at most 2 */
+static int jsub_langs(char out[2][4]) {
+    static const char *map[][2] = {{"da", "dan"}, {"en", "eng"}, {"sv", "swe"}, {"no", "nor"}, {"de", "ger"}, {"fr", "fre"},
+                                   {"es", "spa"}, {"ar", "ara"}, {"tr", "tur"}, {"pl", "pol"}, {"nl", "dut"}, {"fi", "fin"}};
+    char tmp[128];
+    snprintf(tmp, sizeof tmp, "%s", cfg_get("sub_lang", lang_media_default("sub_lang")));
+    int n = 0;
+    char *sv_t;
+    for (char *t = strtok_r(tmp, ",", &sv_t); t && n < 2; t = strtok_r(NULL, ",", &sv_t)) {
+        const char *c = strlen(t) == 3 ? t : NULL;
+        for (size_t i = 0; !c && i < sizeof map / sizeof map[0]; i++) if (!strcmp(map[i][0], t)) c = map[i][1];
+        if (!c || (n && !strcmp(out[0], c))) continue;
+        snprintf(out[n++], 4, "%s", c);
+    }
+    if (!n) snprintf(out[n++], 4, "%s", strcmp(i18n_lang(), "da") ? "eng" : "dan");
+    return n;
+}
+
 static int jf_sub_search(void *ud, char ***labels) {
     JItem *j = ((PlayCtxJ *)ud)->it;
-    if (is_ep(j) && j->series && j->parent_index > 0) return subs_search(0, j->series, j->parent_index, j->index, labels);
-    char q[300];
-    snprintf(q, sizeof q, "%s %s", j->name ? j->name : "", j->year ? j->year : "");
-    return subs_search(j->tmdb, q, 0, 0, labels);
+    *labels = NULL;
+    jsub_clear();
+    int n = 0;
+    snprintf(jsub.id, sizeof jsub.id, "%s", ((PlayCtxJ *)ud)->id);
+    jsub.n_known = jsub_streams(jsub.known, 64, NULL, 0);
+    char langs[2][4];
+    int nl = jsub_langs(langs);
+    for (int l = 0; l < nl; l++) {
+        char *path = str_printf("/Items/%s/RemoteSearch/Subtitles/%s?isPerfectMatch=false", jsub.id, langs[l]);
+        cJSON *r = jf_get_sync("GET", path, NULL, 30);
+        free(path);
+        cJSON *it;
+        cJSON_ArrayForEach(it, r) {
+            const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(it, "Id"));
+            if (!id || n >= 24) continue;
+            const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(it, "Name"));
+            const char *prov = cJSON_GetStringValue(cJSON_GetObjectItem(it, "ProviderName"));
+            const char *lang = cJSON_GetStringValue(cJSON_GetObjectItem(it, "ThreeLetterISOLanguageName"));
+            *labels = xrealloc(*labels, sizeof **labels * (n + 1));
+            (*labels)[n] = str_printf("%s · %s%s%s", lang ? lang : langs[l], name ? name : "?", prov ? " · " : "", prov ? prov : "");
+            jsub.rid[n++] = str_dup(id);
+        }
+        cJSON_Delete(r);
+    }
+    jsub.n = n;
+    SDL_Log("jellyfin: the server found %d subtitles", n);
+    if (*cfg_get("os_apikey", "")) { /* OpenSubtitles with the user's own key as well */
+        char **os = NULL;
+        int no;
+        if (is_ep(j) && j->series && j->parent_index > 0) no = subs_search(0, j->series, j->parent_index, j->index, &os);
+        else {
+            char q[300];
+            snprintf(q, sizeof q, "%s %s", j->name ? j->name : "", j->year ? j->year : "");
+            no = subs_search(j->tmdb, q, 0, 0, &os);
+        }
+        if (no > 0) {
+            *labels = xrealloc(*labels, sizeof **labels * (n + no));
+            for (int i = 0; i < no; i++) (*labels)[n + i] = os[i];
+            n += no;
+        }
+        free(os);
+    }
+    return n;
 }
-static char *jf_sub_fetch(void *ud, int idx) { (void)ud; return subs_fetch(idx); }
+
+static char *jf_sub_fetch(void *ud, int idx) {
+    (void)ud;
+    if (idx >= jsub.n) return subs_fetch(idx - jsub.n);
+    if (idx < 0) return NULL;
+    char *e = url_encode(jsub.rid[idx]), *path = str_printf("%s/Items/%s/RemoteSearch/Subtitles/%s", jf_url(), jsub.id, e);
+    free(e);
+    char auth[512], dn[128];
+    snprintf(auth, sizeof auth,
+             "Authorization: MediaBrowser Client=\"NotaTV\", Device=\"%s\", DeviceId=\"%s\", Version=\"%s\", Token=\"%s\"",
+             jf_devname(dn, sizeof dn), device_id(), TV_VERSION, jf_token());
+    const char *hdr[] = {"Accept: application/json", auth, NULL};
+    HttpBuf b;
+    bool ok = http_request("POST", path, hdr, "", &b, 30) && b.status / 100 == 2;
+    int status = b.status;
+    http_free(&b);
+    explicit_bzero(auth, sizeof auth);
+    free(path);
+    if (!ok) { SDL_Log("jellyfin: the server could not download the subtitle (%d)", status); return NULL; }
+    /* it shows up as a new subtitle stream once the server has saved it (up to 15 s) */
+    int got = -1;
+    char msid[64] = "";
+    for (int t = 0; t < 15 && got < 0; t++) {
+        if (t) SDL_Delay(1000);
+        int now[64], nn = jsub_streams(now, 64, msid, sizeof msid);
+        for (int i = 0; i < nn && got < 0; i++) {
+            bool old = false;
+            for (int k = 0; k < jsub.n_known && !old; k++) old = now[i] == jsub.known[k];
+            if (!old) got = now[i];
+        }
+    }
+    if (got < 0) { SDL_Log("jellyfin: the subtitle did not show up on the server"); return NULL; }
+    if (jsub.n_known < 64) jsub.known[jsub.n_known++] = got;
+    char *url = str_printf("%s/Videos/%s/%s/Subtitles/%d/0/Stream.srt?ApiKey=%s", jf_url(), jsub.id, msid, got, jf_token());
+    char *file = str_printf("/tmp/notatv-jfsub-%d-%d.srt", got, idx);
+    ok = http_download(url, file, 30);
+    explicit_bzero(url, strlen(url));
+    free(url);
+    if (!ok) { unlink(file); free(file); return NULL; }
+    return file;
+}
 
 /* true = played to the end (or "Next episode" was pressed). watched (optional): counted as watched. next (optional):
    receives the next episode when it is known, also when playback was stopped early. */
@@ -454,7 +584,9 @@ static bool jf_play(JItem *j, bool resume, bool *watched, JItem *next) {
     rq.media_hdr = ts.hdr;
     rq.media_w = ts.w;
     report("/Sessions/Playing", c.id, rq.start, false);
+    if (player_set_sub_keyless && rq.sub_search) player_set_sub_keyless(true); /* the server searches (NotaTV 1.0.34+) */
     PlayResult res = player_run(&rq);
+    jsub_clear(); /* the player has waited for its subtitle thread */
     /* the video never started (could not be loaded, or Back while loading): report the position it had, never 0 -
        0 would make the server forget where you were, and the item would drop out of "Continue watching" */
     bool started = res.dur > 0;
@@ -906,6 +1038,7 @@ static void jellyfin_row_open(const HomeItem *it, int idx) {
 }
 
 void jellyfin_forget(void) {
+    jsub_clear();
     memset(login_user, 0, sizeof login_user);
     if (*jf_token()) cJSON_Delete(jf_get_sync("POST", "/Sessions/Logout", "", 4));
     cfg_set("jf_token", "");

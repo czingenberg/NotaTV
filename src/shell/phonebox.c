@@ -4,6 +4,9 @@
  *                              box does not open (wrong key, changed on the way, damaged).
  *   phonebox newkey <keyfile>  a new random 32-byte key (0600, replaced atomically); prints it as base64url, for the
  *                              QR code's #k= (the part after # is never sent over the network).
+ *   phonebox seal <keyfile>    stdin: a short answer (at most 64 KB). stdout: base64url of nonce + secretbox, which the
+ *                              page opens with nacl.secretbox.open - the state for the phone page (STATUS 135) is
+ *                              sent encrypted the same way the phone's requests are.
  * The key is made by the TV and only shown as a QR code on its screen: whoever can open the box had the TV's QR
  * code, so the box is also the login. Runs as root (phone-agent); the key file is root-only. */
 #include "vendor/tweetnacl.h"
@@ -87,6 +90,44 @@ static int cmd_open(const char *keyfile) {
     return fflush(stdout) ? 1 : 0;
 }
 
+/* base64url without padding + a line end, to stdout */
+static void b64u_put(const unsigned char *k, size_t n) {
+    static const char a[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    unsigned v = 0;
+    int bits = 0;
+    for (size_t i = 0; i < n; i++) {
+        v = (v << 8) | k[i];
+        bits += 8;
+        while (bits >= 6) { bits -= 6; putchar(a[(v >> bits) & 63]); }
+    }
+    if (bits) putchar(a[(v << (6 - bits)) & 63]);
+    putchar('\n');
+}
+
+#define MAX_SEAL (64 * 1024)
+static int cmd_seal(const char *keyfile) {
+    unsigned char key[32];
+    if (read_key(keyfile, key)) { fprintf(stderr, "no key\n"); return 1; }
+    /* tweetnacl: the message with 32 zero bytes in front; the box comes out with 16 zero bytes in front */
+    size_t z = crypto_secretbox_ZEROBYTES, n = 0;
+    unsigned char *m = calloc(1, z + MAX_SEAL), *c = calloc(1, z + MAX_SEAL);
+    if (!m || !c) return 1;
+    ssize_t r;
+    while (n < MAX_SEAL && (r = read(0, m + z + n, MAX_SEAL - n)) > 0) n += (size_t)r;
+    if (n >= MAX_SEAL) { fprintf(stderr, "too long\n"); return 1; }
+    unsigned char out[crypto_secretbox_NONCEBYTES + MAX_SEAL + 16];
+    randombytes(out, crypto_secretbox_NONCEBYTES);
+    if (crypto_secretbox(c, m, z + n, out, key)) return 1;
+    size_t bl = n + z - crypto_secretbox_BOXZEROBYTES; /* tag (16) + the message */
+    memcpy(out + crypto_secretbox_NONCEBYTES, c + crypto_secretbox_BOXZEROBYTES, bl);
+    b64u_put(out, crypto_secretbox_NONCEBYTES + bl);
+    memset(key, 0, sizeof key);
+    memset(m, 0, z + n);
+    free(m);
+    free(c);
+    return fflush(stdout) ? 1 : 0;
+}
+
 static int cmd_newkey(const char *keyfile) {
     unsigned char k[32];
     randombytes(k, sizeof k);
@@ -98,16 +139,7 @@ static int cmd_newkey(const char *keyfile) {
         fprintf(stderr, "cannot write the key\n");
         return 1;
     }
-    static const char a[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    unsigned v = 0;
-    int bits = 0;
-    for (size_t i = 0; i < sizeof k; i++) {
-        v = (v << 8) | k[i];
-        bits += 8;
-        while (bits >= 6) { bits -= 6; putchar(a[(v >> bits) & 63]); }
-    }
-    if (bits) putchar(a[(v << (6 - bits)) & 63]);
-    putchar('\n');
+    b64u_put(k, sizeof k);
     memset(k, 0, sizeof k);
     return 0;
 }
@@ -115,6 +147,7 @@ static int cmd_newkey(const char *keyfile) {
 int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "open")) return cmd_open(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "newkey")) return cmd_newkey(argv[2]);
-    fprintf(stderr, "usage: phonebox open|newkey <keyfile>\n");
+    if (argc == 3 && !strcmp(argv[1], "seal")) return cmd_seal(argv[2]);
+    fprintf(stderr, "usage: phonebox open|newkey|seal <keyfile>\n");
     return 2;
 }

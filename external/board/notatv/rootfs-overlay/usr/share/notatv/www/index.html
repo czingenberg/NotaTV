@@ -2,109 +2,393 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0c11">
+<meta name="color-scheme" content="dark">
 <title>NotaTV</title>
 <style>
-:root{--bg:#0b0d12;--card:#1a1e27;--line:#2a303d;--text:#f2f4f8;--dim:#9aa3b2;--accent:#4f8cff}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding:16px;max-width:560px;margin:auto}
-h1{font-size:24px;margin:8px 0 16px}
-h2{font-size:15px;color:var(--dim);font-weight:600;margin:0 0 10px;text-transform:uppercase;letter-spacing:.05em}
-section{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
-input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0f1218;color:var(--text);font-size:16px;margin-bottom:8px}
-button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:16px;font-weight:600}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.pad button{background:#2a303d;padding:18px 0;font-size:20px}
-.pad .ok{background:var(--accent)}
-.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
-.row button{background:#2a303d}
-#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2a303d;padding:10px 18px;border-radius:20px;opacity:0;transition:opacity .3s}
-small{color:var(--dim)}
+/* NotaTV phone page (STATUS 135): one remote first, the rest one tap away. Dark like the TV, the same blue. */
+:root{
+  --bg:#0a0c11;--bg2:#10131a;--card:#161a23;--card2:#1d222d;--line:#262c39;--line2:#323a4a;
+  --text:#f2f4f8;--dim:#a1a9b8;--dim2:#6f7889;--accent:#4f8cff;--accent2:#7aa8ff;--ok:#3ecf8e;--warn:#ffb547;--bad:#ff6b6b;
+  --r:18px;--safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.hide{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wrap{max-width:520px;margin:0 auto;padding:0 16px}
+
+/* ---------- connect ---------- */
+#connect{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:32px 0 calc(32px + var(--safe-b))}
+.mark{width:64px;height:64px;border-radius:18px;background:linear-gradient(145deg,#5b95ff,#2f63d8);display:grid;place-items:center;
+  box-shadow:0 10px 40px -8px rgba(79,140,255,.55);margin-bottom:22px}
+.mark svg{width:34px;height:34px;stroke:#fff}
+h1{font-size:28px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}
+.lead{color:var(--dim);margin:0 0 26px}
+.steps{list-style:none;margin:0 0 26px;padding:0;display:grid;gap:10px}
+.steps li{display:flex;gap:14px;align-items:flex-start;background:var(--card);border-radius:var(--r);padding:14px 16px}
+.steps b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--card2);color:var(--accent2);display:grid;place-items:center;font-size:14px}
+.steps span{padding-top:2px}
+.or{display:flex;align-items:center;gap:12px;color:var(--dim2);font-size:14px;margin:4px 0 16px}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.code{display:flex;gap:10px}
+.code input::placeholder{letter-spacing:normal;font-weight:400;font-size:17px}
+.code input{flex:1;min-width:0;text-align:center;letter-spacing:.3em;font-size:22px;font-weight:600}
+.err{color:var(--bad);font-size:14px;margin:10px 2px 0;min-height:1.4em}
+.fine{color:var(--dim2);font-size:13px;margin:14px 2px 0}
+
+/* ---------- fields and buttons ---------- */
+input[type=text],input[type=password],input[type=url],input:not([type]),input[inputmode]{width:100%;padding:14px 16px;border-radius:14px;
+  border:1px solid var(--line);background:var(--bg2);color:var(--text);font-size:16px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(79,140,255,.22)}
+input::placeholder{color:var(--dim2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 20px;border-radius:14px;
+  background:var(--accent);color:#fff;font-weight:600;transition:transform .08s,filter .15s,opacity .15s}
+.btn:active{transform:scale(.97);filter:brightness(1.1)}
+.btn.sec{background:var(--card2);color:var(--text)}
+.btn.ghost{background:transparent;color:var(--dim)}
+.btn.danger{background:rgba(255,107,107,.14);color:var(--bad)}
+.btn.wide{width:100%}
+.btn[disabled]{opacity:.45;pointer-events:none}
+
+/* ---------- app frame ---------- */
+#app{min-height:100%;padding-bottom:calc(84px + var(--safe-b))}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--bg) 70%,rgba(10,12,17,0));padding:14px 0 10px}
+header .wrap{display:flex;align-items:center;gap:12px}
+.dev{flex:1;min-width:0}
+.dev b{display:block;font-size:20px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--dim2)}
+.pill.on i{background:var(--ok);box-shadow:0 0 0 3px rgba(62,207,142,.18)}
+.pill.off i{background:var(--warn)}
+.pill svg{width:14px;height:14px}
+.iconbtn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--text)}
+.iconbtn:active{transform:scale(.94)}
+
+/* ---------- now playing ---------- */
+.np{background:linear-gradient(160deg,#1b2233,#141822);border:1px solid var(--line);border-radius:22px;padding:16px;margin-bottom:14px}
+.np .t{font-weight:650;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np .s{color:var(--dim);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.2em}
+.bar{height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:14px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .9s linear}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--dim2);font-variant-numeric:tabular-nums}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--bad);letter-spacing:.04em;margin-top:10px}
+.live:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad)}
+.npc{display:flex;justify-content:center;align-items:center;gap:22px;margin-top:10px}
+.npc button{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:var(--text)}
+.npc button.big{width:64px;height:64px;background:#fff;color:#0a0c11}
+.npc button.big svg{width:28px;height:28px;fill:currentColor;stroke:none}
+.npc button:active{transform:scale(.92)}
+
+/* ---------- remote ---------- */
+.seg{display:flex;background:var(--card);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;padding:8px 10px;border-radius:9px;font-size:14px;font-weight:600;color:var(--dim)}
+.seg button.on{background:var(--card2);color:var(--text)}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px}
+.rhead .seg{width:190px}
+.pad{position:relative;height:min(62vw,330px);min-height:240px;border-radius:26px;background:var(--card);overflow:hidden;
+  border:1px solid var(--line);touch-action:none;-webkit-user-select:none;user-select:none}
+.pad:before{content:"";position:absolute;inset:0;background:radial-gradient(240px circle at var(--x,50%) var(--y,50%),rgba(79,140,255,.18),transparent 60%);
+  opacity:0;transition:opacity .25s}
+.pad.touch:before{opacity:1}
+.pad .hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--dim2);font-size:14px;padding:24px;pointer-events:none;transition:opacity .3s}
+.pad.used .hint{opacity:0}
+.pad .ch{position:absolute;color:var(--accent2);opacity:0;transition:opacity .35s;pointer-events:none}
+.pad .ch.f{opacity:.9;transition:none}
+.ch.u{top:14px;left:50%;transform:translateX(-50%)}.ch.d{bottom:14px;left:50%;transform:translateX(-50%) rotate(180deg)}
+.ch.l{left:14px;top:50%;transform:translateY(-50%) rotate(-90deg)}.ch.r{right:14px;top:50%;transform:translateY(-50%) rotate(90deg)}
+.ripple{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;background:rgba(79,140,255,.35);pointer-events:none;
+  animation:rip .45s ease-out forwards}
+@keyframes rip{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+.dpad{position:relative;width:min(78vw,300px);height:min(78vw,300px);margin:6px auto 0;border-radius:50%;background:var(--card);border:1px solid var(--line)}
+.dpad button{position:absolute;display:grid;place-items:center;color:var(--text)}
+.dpad .a{width:34%;height:34%}
+.dpad .a:active,.dpad .a.f{color:var(--accent2)}
+.dpad .up{top:0;left:33%}.dpad .down{bottom:0;left:33%}.dpad .left{left:0;top:33%}.dpad .right{right:0;top:33%}
+.dpad .up svg{transform:rotate(0)}.dpad .down svg{transform:rotate(180deg)}.dpad .left svg{transform:rotate(-90deg)}.dpad .right svg{transform:rotate(90deg)}
+.dpad .okb{left:31%;top:31%;width:38%;height:38%;border-radius:50%;background:var(--card2);font-weight:700;font-size:18px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.dpad .okb:active{background:var(--accent)}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.key{height:62px;border-radius:18px;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:11px;color:var(--dim);transition:transform .08s,background .15s}
+.key svg{color:var(--text)}
+.key:active{transform:scale(.94);background:var(--card2)}
+.vol{display:flex;align-items:center;gap:10px;margin-top:10px}
+.vol .key{flex:1;height:52px;flex-direction:row;gap:8px;font-size:13px}
+.typebtn{width:100%;margin-top:14px;display:flex;align-items:center;gap:12px;background:var(--card);border-radius:18px;padding:16px;color:var(--dim);text-align:left}
+.typebtn svg{color:var(--text)}
+
+/* ---------- lists (setup, more) ---------- */
+h2{font-size:13px;font-weight:650;color:var(--dim2);text-transform:uppercase;letter-spacing:.06em;margin:22px 4px 10px}
+.group{background:var(--card);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;width:100%;padding:15px 16px;text-align:left;border-top:1px solid var(--line)}
+.group>.row:first-child,.group>.acc:first-child>.row{border-top:0}
+.row .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--card2);color:var(--accent2);flex:none}
+.row .ic svg{width:20px;height:20px}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-weight:600}
+.row .tx small{display:block;color:var(--dim);font-size:13px;margin-top:1px}
+.row .chev{color:var(--dim2);transition:transform .2s}
+.acc.open .chev{transform:rotate(90deg)}
+.acc .body{display:none;padding:2px 16px 18px}
+.acc.open .body{display:block}
+.body p{color:var(--dim);font-size:14px;margin:0 0 12px}
+.body .f{display:grid;gap:10px}
+.body .seg{margin-bottom:14px}
+.file{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:14px;border:1px dashed var(--line2);color:var(--dim);font-size:15px}
+.file input{display:none}
+.file b{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.done{display:flex;align-items:center;gap:10px;margin-top:12px;padding:12px 14px;border-radius:12px;background:rgba(62,207,142,.1);color:var(--ok);font-size:14px}
+.done.wait{background:rgba(255,181,71,.1);color:var(--warn)}
+.done svg{width:20px;height:20px}
+.lock{display:flex;gap:12px;align-items:flex-start;background:rgba(255,181,71,.08);border:1px solid rgba(255,181,71,.25);color:var(--text);
+  border-radius:var(--r);padding:14px 16px;font-size:14px;margin-bottom:4px}
+.lock svg{color:var(--warn);width:22px;height:22px}
+.power{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.power .key{height:84px;font-size:13px;color:var(--text)}
+.power .key svg{width:26px;height:26px}
+.note{color:var(--dim2);font-size:13px;margin:10px 4px 0}
+.foot{color:var(--dim2);font-size:12px;text-align:center;margin:28px 0 8px}
+
+/* ---------- tab bar ---------- */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(13,16,22,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  border-top:1px solid var(--line);padding-bottom:var(--safe-b)}
+nav .wrap{display:flex}
+nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 10px;font-size:11px;font-weight:600;color:var(--dim2)}
+nav button.on{color:var(--accent2)}
+
+/* ---------- sheets and toast ---------- */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.sheet.on{transform:none}
+.sheet .in{max-width:520px;margin:0 auto;background:var(--bg2);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;
+  padding:10px 16px calc(18px + var(--safe-b))}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line2);margin:0 auto 14px}
+.sheet h3{margin:0 0 4px;font-size:19px}
+.sheet .sub{color:var(--dim);font-size:14px;margin:0 0 14px}
+.tfield{position:relative}
+.tfield input{padding-right:52px;font-size:18px}
+.tfield button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:42px;height:42px;display:grid;place-items:center;color:var(--dim)}
+.sbtns{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:12px}
+.live2{display:flex;align-items:center;gap:8px;color:var(--dim2);font-size:13px;margin-top:10px}
+.live2 i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.live2.no i{background:var(--warn)}
+#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));z-index:30;transform:translate(-50%,-140%);opacity:0;max-width:calc(100% - 32px);
+  background:#262c39;color:var(--text);padding:11px 18px;border-radius:14px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#toast.on{transform:translate(-50%,0);opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<h1>NotaTV</h1>
 
-<section id="login" style="display:none">
-<h2 data-t>Code</h2>
-<small id="loginmsg" data-t>Scan the QR code on the TV with the phone's camera (Settings → Network → Connect a phone). Then everything is sent encrypted.</small>
-<small data-t style="display:block;margin:10px 0 6px">Or enter the phone page code (keys and text only - logins need the QR code):</small>
-<input id="pin" inputmode="numeric" autocomplete="off" placeholder="Code from the TV" data-tp>
-<button onclick="login()" data-t>Connect</button>
-</section>
-<div id="main" style="display:none">
+<!-- ======================= not connected ======================= -->
+<section id="connect" class="hide"><div class="wrap">
+  <div class="mark"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></svg></div>
+  <h1 data-t>Connect to your TV</h1>
+  <p class="lead" data-t>Use the phone as a remote, type on the TV and set up apps.</p>
+  <ol class="steps">
+    <li><b>1</b><span data-t>On the TV: Settings → Network → Connect a phone</span></li>
+    <li><b>2</b><span data-t>Scan the QR code with the phone's camera</span></li>
+  </ol>
+  <div class="or"><span data-t>or use the code</span></div>
+  <div class="code">
+    <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Code" data-tp>
+    <button class="btn" id="pinbtn" data-t>Connect</button>
+  </div>
+  <div class="err" id="connerr"></div>
+  <p class="fine" data-t>With the code you can use the remote and type text. Logins and passwords can only be sent with the QR code - then everything is encrypted.</p>
+</div></section>
 
-<section>
-<h2 data-t>Remote control</h2>
-<div class="pad">
-<span></span><button onclick="key('up')">▲</button><span></span>
-<button onclick="key('left')">◀</button><button class="ok" onclick="key('ok')">OK</button><button onclick="key('right')">▶</button>
-<span></span><button onclick="key('down')">▼</button><span></span>
+<!-- ======================= connected ======================= -->
+<div id="app" class="hide">
+<header><div class="wrap">
+  <div class="dev"><b id="devname">NotaTV</b><span class="pill" id="pill"><i></i><span id="pilltx">…</span></span></div>
+  <button class="iconbtn" id="kbtop"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg><span class="sr" data-t>Type</span></button>
+</div></header>
+
+<main class="wrap">
+
+<!-- remote -->
+<div id="v-remote">
+  <div class="np hide" id="np">
+    <div class="t" id="npt"></div><div class="s" id="nps"></div>
+    <div id="npvod"><div class="bar"><i id="npbar"></i></div><div class="times"><span id="nppos">0:00</span><span id="npdur"></span></div></div>
+    <div class="live hide" id="nplive" data-t>LIVE</div>
+    <div class="npc">
+      <button data-k="left" id="npprev"><svg viewBox="0 0 24 24"><path d="M11 17 6 12l5-5M18 17l-5-5 5-5"/></svg><span class="sr" data-t>Back 10 s</span></button>
+      <button class="big" data-k="playpause"><svg viewBox="0 0 24 24" id="npicon"><path d="M8 5v14l11-7z"/></svg><span class="sr" data-t>Play/pause</span></button>
+      <button data-k="right" id="npnext"><svg viewBox="0 0 24 24"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg><span class="sr" data-t>Forward 10 s</span></button>
+    </div>
+  </div>
+
+  <div class="rhead">
+    <span class="pill" data-t>Remote control</span>
+    <div class="seg" id="modeseg"><button data-m="touch" data-t>Swipe</button><button data-m="dpad" data-t>Buttons</button></div>
+  </div>
+
+  <div class="pad" id="pad">
+    <div class="hint" data-t>Swipe to move. Tap to select.</div>
+    <svg class="ch u" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg><svg class="ch d" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+    <svg class="ch l" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg><svg class="ch r" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+  </div>
+  <div class="dpad hide" id="dpad">
+    <button class="a up" data-k="up" data-rep><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="a left" data-k="left" data-rep><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="a right" data-k="right" data-rep><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="a down" data-k="down" data-rep><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+    <button class="okb" data-k="ok">OK</button>
+  </div>
+
+  <div class="keys">
+    <button class="key" data-k="back"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span data-t>Back</span></button>
+    <button class="key" data-k="home"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-t>Home</span></button>
+    <button class="key" data-k="menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span data-t>Menu</span></button>
+    <button class="key" data-k="playpause"><svg viewBox="0 0 24 24"><path d="M5 5v14l8-7zM16 5v14M20 5v14"/></svg><span data-t>Play/pause</span></button>
+  </div>
+  <div class="vol hide" id="vol">
+    <button class="key" data-k="voldown" data-rep><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 12h5"/></svg><span data-t>Lower</span></button>
+    <button class="key" data-k="mute"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></svg><span data-t>Mute</span></button>
+    <button class="key" data-k="volup" data-rep><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM16 12h5M18.5 9.5v5"/></svg><span data-t>Louder</span></button>
+  </div>
+  <button class="typebtn" id="typebtn"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 15h10"/></svg><span data-t>Type on the TV</span></button>
 </div>
-<div class="row">
-<button onclick="key('back')" data-t>Back</button><button onclick="key('home')" data-t>Home</button><button onclick="key('playpause')">⏯</button>
+
+<!-- setup -->
+<div id="v-setup" class="hide">
+  <div class="lock hide" id="lock"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <span data-t>Logins can only be sent with the QR code. On the TV: Settings → Network → Connect a phone, and scan it with the camera.</span></div>
+
+  <h2 data-t>Live TV</h2>
+  <div class="group">
+    <div class="acc" id="a-iptv">
+      <button class="row"><span class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg></span>
+        <span class="tx"><b data-t>Live TV channels</b><small data-t>A playlist (M3U) or an Xtream Codes login</small></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="body">
+        <div class="seg" id="iptvseg"><button data-m="m3u" class="on" data-t>Playlist</button><button data-m="xtream" data-t>Xtream Codes</button></div>
+        <form class="f" id="f-m3u" data-secret>
+          <input id="iptv_url" type="url" placeholder="Playlist link (M3U)" data-tp autocomplete="off">
+          <input id="iptv_epg" type="url" placeholder="Program guide link (XMLTV) - optional" data-tp autocomplete="off">
+          <button class="btn wide" data-t>Save playlist</button>
+        </form>
+        <form class="f hide" id="f-xtream" data-secret>
+          <input id="xs" type="url" placeholder="Server (e.g. http://host:8080)" data-tp autocomplete="off">
+          <input id="xu" placeholder="Username" data-tp autocomplete="off" autocapitalize="off">
+          <input id="xp" type="password" placeholder="Password" data-tp autocomplete="off">
+          <button class="btn wide" data-t>Save login</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <h2>YouTube</h2>
+  <div class="group">
+    <div class="acc" id="a-ytsubs">
+      <button class="row"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></span>
+        <span class="tx"><b data-t>Import subscriptions</b><small data-t>From Google Takeout - no login needed</small></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="body">
+        <p data-th>Go to <b>takeout.google.com</b>, choose only "YouTube and YouTube Music" → "subscriptions", download it and choose the file <b>subscriptions.csv</b> here.</p>
+        <form class="f" id="f-ytsubs">
+          <label class="file"><input type="file" id="ytsubsfile" accept=".csv,text/csv"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><b data-t>Choose subscriptions.csv</b></label>
+          <button class="btn wide" data-t>Import subscriptions</button>
+        </form>
+      </div>
+    </div>
+    <div class="acc" id="a-ytacc">
+      <button class="row"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+        <span class="tx"><b data-t>Add a YouTube account</b><small data-t>Optional - for your own recommendations</small></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="body">
+        <p data-th>Sign in to youtube.com in your browser, export the cookies as <b>cookies.txt</b> (e.g. with the extension "Get cookies.txt LOCALLY") and choose the file here. Repeat for more accounts.</p>
+        <form class="f" id="f-ytacc" data-secret>
+          <input id="ytname" placeholder="Name of the account (e.g. Anna)" data-tp autocomplete="off">
+          <label class="file"><input type="file" id="ytfile" accept=".txt,text/plain"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg><b data-t>Choose cookies.txt</b></label>
+          <button class="btn wide" data-t>Add YouTube account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <h2 data-t>Media</h2>
+  <div class="group">
+    <div class="acc" id="a-share">
+      <button class="row"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
+        <span class="tx"><b data-t>Network drive</b><small data-t>Films and music from a NAS or a PC</small></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="body">
+        <form class="f" id="f-share" data-secret>
+          <input id="share" placeholder="smb://user:password@server/share" data-tp autocomplete="off" autocapitalize="off">
+          <button class="btn wide" data-t>Save</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <p class="note" data-t>Nothing is saved before you approve it on the TV.</p>
 </div>
-</section>
 
-<section>
-<h2 data-t>Power</h2>
-<div class="row">
-<button onclick="power('on')" data-t>Turn on</button><button onclick="power('sleep')" data-t>Sleep</button><button onclick="power('reboot')" data-t>Restart</button>
+<!-- more -->
+<div id="v-more" class="hide">
+  <h2 data-t>Power</h2>
+  <div class="power">
+    <button class="key" data-p="on"><svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 7a8 8 0 1 0 11.4 0"/></svg><span data-t>Turn on</span></button>
+    <button class="key" data-p="sleep"><svg viewBox="0 0 24 24"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z"/></svg><span data-t>Sleep</span></button>
+    <button class="key" data-p="reboot"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span data-t>Restart</span></button>
+  </div>
+  <p class="note" data-t>Turn on: the TV turns on and switches to the box. Sleep: playback stops and the TV turns off - the box stays on, and both the remote and "Turn on" here wake it again.</p>
+
+  <h2 data-t>Troubleshooting</h2>
+  <div class="group">
+    <button class="row" id="logsbtn"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg></span>
+      <span class="tx"><b data-t>Download logs</b><small data-t>One file to send to whoever helps you - passwords and logins are removed</small></span></button>
+  </div>
+  <p class="note" data-t>For more details: turn on Settings → Advanced → Troubleshooting log on the TV, make the problem happen, then download.</p>
+
+  <h2 data-t>Connection</h2>
+  <div class="group">
+    <div class="row"><span class="ic" id="connic"></span><span class="tx"><b id="conntx"></b><small id="connsub"></small></span></div>
+    <button class="row" id="forget"><span class="ic"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span><span class="tx"><b data-t>Disconnect this phone</b></span></button>
+  </div>
+  <p class="foot">NotaTV</p>
 </div>
-<small data-t style="display:block;margin-top:8px">Turn on: the TV turns on and switches to the box. Sleep: playback stops and the TV turns off - the box stays on, and both the remote and "Turn on" here wake it again.</small>
-</section>
+</main>
 
-<section>
-<h2 data-t>Type text on the TV</h2>
-<small data-t>Open a text field on the TV first (e.g. search or password).</small>
-<input id="text" placeholder="Text…" data-tp autocomplete="off">
-<button onclick="send({_text:v('text')})" data-t>Send to TV</button>
-</section>
-
-<section>
-<h2 data-t>Live TV (IPTV)</h2>
-<input id="iptv_url" placeholder="Playlist link (M3U)" data-tp>
-<input id="iptv_epg" placeholder="Program guide link (XMLTV) - optional" data-tp>
-<button onclick="send({iptv_url:v('iptv_url'),iptv_epg:v('iptv_epg')})" data-t>Save playlist</button>
-</section>
-
-<section>
-<h2 data-t>Xtream Codes login</h2>
-<input id="xs" placeholder="Server (e.g. http://host:8080)" data-tp>
-<input id="xu" placeholder="Username" data-tp autocomplete="off">
-<input id="xp" placeholder="Password" data-tp type="password">
-<button onclick="send({xtream_server:v('xs'),xtream_user:v('xu'),xtream_pass:v('xp'),iptv_url:''})" data-t>Save login</button>
-</section>
-
-<section id="ytsubs">
-<h2 data-t>YouTube subscriptions</h2>
-<small data-th>Import your subscriptions: go to <b>takeout.google.com</b>, choose only "YouTube and YouTube Music" → "subscriptions", download and choose the file <b>subscriptions.csv</b> here. No login on the TV needed.</small>
-<input id="ytsubsfile" type="file" accept=".csv,text/csv">
-<button onclick="ytSubs()" data-t>Import subscriptions</button>
-</section>
-
-<section id="youtube">
-<h2 data-t>YouTube account (optional)</h2>
-<small data-th>Sign in to youtube.com in your browser, export the cookies as <b>cookies.txt</b> (e.g. with the extension "Get cookies.txt LOCALLY") and choose the file here. Repeat for more accounts.</small>
-<input id="ytname" placeholder="Name of the account (e.g. Anna)" data-tp>
-<input id="ytfile" type="file" accept=".txt,text/plain">
-<button onclick="ytUpload()" data-t>Add YouTube account</button>
-</section>
-
-<section>
-<h2 data-t>Network drive</h2>
-<input id="share" placeholder="smb://user:password@server/share" data-tp>
-<button onclick="send({media_share:v('share')})" data-t>Save</button>
-</section>
-
-<section>
-<h2 data-t>Troubleshooting</h2>
-<small data-t style="display:block;margin-bottom:10px">The box's logs as one file, to send to whoever helps you. Passwords and logins are removed. For more details: turn on Settings → Advanced → Troubleshooting log on the TV, make the problem happen, then download.</small>
-<button onclick="getLogs()" data-t>Download logs</button>
-</section>
-
+<nav><div class="wrap">
+  <button data-v="remote" class="on"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="5"/><circle cx="12" cy="8" r="2"/></svg><span data-t>Remote</span></button>
+  <button data-v="setup"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span data-t>Set up</span></button>
+  <button data-v="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span data-t>More</span></button>
+</div></nav>
 </div>
-<div id="msg"></div>
+
+<!-- type on the TV -->
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="tsheet"><div class="in">
+  <div class="grab"></div>
+  <h3 id="ttitle" data-t>Type on the TV</h3>
+  <p class="sub" id="tsub"></p>
+  <form id="tform" autocomplete="off">
+    <div class="tfield">
+      <input id="tinput" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <button type="button" id="tclear"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg><span class="sr" data-t>Clear</span></button>
+    </div>
+    <div class="live2" id="tlive"><i></i><span id="tlivetx"></span></div>
+    <div class="sbtns"><button type="button" class="btn sec" id="tcancel" data-t>Close</button><button class="btn" id="tdone" data-t>Done</button></div>
+  </form>
+</div></div>
+
+<!-- confirm -->
+<div class="sheet" id="csheet"><div class="in">
+  <div class="grab"></div>
+  <h3 id="ctitle"></h3>
+  <p class="sub" id="cmsg"></p>
+  <div class="sbtns"><button class="btn sec" id="cno" data-t>Cancel</button><button class="btn" id="cyes"></button></div>
+</div></div>
+
+<div id="toast"></div>
+
 <script src="/nacl-fast.min.js"></script>
 <script>
 /* translation: the TV's language (cgi-bin/lang) and the same .po file as the TV (lang/<code>.po); the source text is English */
@@ -127,6 +411,7 @@ function applyLang(){
   document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=T(e.textContent)});
   document.querySelectorAll('[data-th]').forEach(function(e){e.innerHTML=T(e.innerHTML)});
   document.querySelectorAll('[data-tp]').forEach(function(e){e.placeholder=T(e.placeholder)});
+  refreshTexts();
 }
 fetch('/cgi-bin/lang').then(function(r){return r.text()}).then(function(l){
   l=l.trim();if(!/^[a-z]{2}$/.test(l)||l=='en')return;
@@ -135,12 +420,17 @@ fetch('/cgi-bin/lang').then(function(r){return r.text()}).then(function(l){
 }).catch(function(){});
 </script>
 <script>
-function v(id){return document.getElementById(id).value.trim()}
-function toast(t){var m=document.getElementById('msg');m.textContent=t;m.style.opacity=1;setTimeout(function(){m.style.opacity=0},1800)}
-/* S6: the key from the TV's QR code (http://<box>/#k=...). The part after # never leaves the phone; it is kept for
+function $(id){return document.getElementById(id)}
+function v(id){return $(id).value.trim()}
+var toastT;
+function toast(t){var m=$('toast');m.textContent=t;m.classList.add('on');clearTimeout(toastT);toastT=setTimeout(function(){m.classList.remove('on')},2200)}
+function buzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+
+/* ---------- connection: the QR code's key, or the code ----------
+   S6: the key from the TV's QR code (http://<box>/#k=...). The part after # never leaves the phone; it is kept for
    this tab only (sessionStorage) and taken out of the address. With it, every request is encrypted
-   (XSalsa20-Poly1305, tweetnacl - crypto.subtle needs https) and the key is also the login. Without it: the code,
-   which can send keys and text, but not logins. The code is kept for this tab only too (it used to stay forever). */
+   (XSalsa20-Poly1305, tweetnacl - crypto.subtle needs https) and the key is also the login; the TV's answers about
+   what it shows come back encrypted with it too. Without it: the code, which can send keys and text, not logins. */
 var KEY=null,PIN='';
 function ub64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
 function b64u(a){var s='';for(var i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -151,75 +441,340 @@ try{
   PIN=sessionStorage.getItem('notatv_pin')||'';
   localStorage.removeItem('notatv_pin');
 }catch(e){}
-/* the body to send: encrypted with the key, or with the code in front */
 function wrap(body){
   if(!KEY)return '_pin='+encodeURIComponent(PIN)+'&'+body;
   var n=nacl.randomBytes(24),m=new TextEncoder().encode(body+'&_ts='+Math.floor(Date.now()/1000));
   var b=nacl.secretbox(m,n,KEY),all=new Uint8Array(24+b.length);all.set(n);all.set(b,24);
   return '_box='+b64u(all);
 }
-function forgetKey(){KEY=null;try{sessionStorage.removeItem('notatv_key')}catch(e){}}
-function show(ok,msg){
-  document.getElementById('login').style.display=ok?'none':'block';
-  document.getElementById('main').style.display=ok?'block':'none';
-  if(msg)document.getElementById('loginmsg').textContent=msg;
+function unseal(t){
+  if(!KEY)return t;
+  var a=ub64(t.trim()),m=nacl.secretbox.open(a.subarray(24),a.subarray(0,24),KEY);
+  if(!m)throw new Error('seal');
+  return new TextDecoder().decode(m);
 }
-function post(body){
-  return fetch('/cgi-bin/set',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:wrap(body)})
-    .then(function(r){return r.text().then(function(t){
-      if(r.status==401&&KEY)forgetKey(); /* an old QR code: scan the new one */
-      if(r.status==401||r.status==403||r.status==429){show(false,tr(t.trim()));throw new Error('auth')}
-      return {ok:r.ok,text:t.trim()};
-    })});
+function forget(){KEY=null;PIN='';try{sessionStorage.removeItem('notatv_key');sessionStorage.removeItem('notatv_pin')}catch(e){}}
+function enc(o){return Object.keys(o).filter(function(k){return o[k]!==undefined}).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&')}
+
+var connected=false;
+function showConnect(msg){
+  connected=false;stopState();
+  $('app').classList.add('hide');$('connect').classList.remove('hide');
+  $('connerr').textContent=msg||'';
 }
-function login(){
-  PIN=v('pin');
-  forgetKey();
-  post('_ping=1').then(function(){try{sessionStorage.setItem('notatv_pin',PIN)}catch(e){}show(true)}).catch(function(e){if(e.message!='auth')toast(T('No connection'))});
+function showApp(){
+  if(!connected){connected=true;$('connect').classList.add('hide');$('app').classList.remove('hide');refreshTexts();startState()}
 }
-function send(o){
-  var b=Object.keys(o).filter(function(k){return o[k]!==undefined}).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(o[k])}).join('&');
-  post(b).then(function(r){toast(!r.ok?(r.text?tr(r.text):T('Error')):r.text=='OK'?T('Sent to TV'):tr(r.text))}).catch(function(e){if(e.message!='auth')toast(T('No connection'))});
-}
-if(KEY||PIN)post('_ping=1').then(function(){show(true)}).catch(function(e){if(e.message!='auth')show(false,T('No connection to the TV'))});
-else show(false);
-function key(k){send({_key:k})}
-function power(p){
-  if(p=='sleep'&&!confirm(T('Stop playback and turn the TV off? (The box stays on)')))return;
-  if(p=='reboot'&&!confirm(T('Restart the box?')))return;
-  send({_power:p});
-}
-function getLogs(){
-  toast(T('Collecting logs…'));
-  fetch('/cgi-bin/logs',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:wrap('_logs=1')})
+/* one request; auth errors send the page back to the connect screen */
+function call(ep,body,signal){
+  return fetch('/cgi-bin/'+ep,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:wrap(body),signal:signal,cache:'no-store'})
     .then(function(r){
-      if(!r.ok)return r.text().then(function(t){if(r.status==401||r.status==403||r.status==429)show(false,tr(t.trim()));else toast(T('Error'))});
-      var m=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/);
-      return r.blob().then(function(b){
-        var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=m?m[1]:'notatv-logs.tar.gz';
-        document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000);
+      if(ep=='logs'&&r.ok)return r;
+      return r.text().then(function(t){
+        t=t.trim();
+        if(r.status==401){forget();showConnect(tr(t));throw new Error('auth')}
+        if(r.status==403||r.status==429){showConnect(tr(t));throw new Error('auth')}
+        return {ok:r.ok,status:r.status,text:t};
       });
-    }).catch(function(){toast(T('No connection'))});
+    });
 }
-function ytSubs(){
-  var f=document.getElementById('ytsubsfile').files[0];
-  if(!f){toast(T('Choose subscriptions.csv'));return}
-  var r=new FileReader();
-  r.onload=function(){
-    post('_ytsubs='+encodeURIComponent(r.result)).then(function(x){toast(x.ok?tr(x.text):T('Error'))}).catch(function(e){if(e.message!='auth')toast(T('No connection'))});
+function fail(e){if(e&&e.message!='auth'&&e.name!='AbortError')toast(T('No connection to the TV'))}
+function post(o){return call('set',enc(o))}
+
+$('pinbtn').onclick=function(){
+  PIN=v('pin');if(!PIN){$('pin').focus();return}
+  KEY=null;try{sessionStorage.removeItem('notatv_key')}catch(e){}
+  $('connerr').textContent='';
+  call('set','_ping=1').then(function(r){if(!r.ok){$('connerr').textContent=tr(r.text);return}try{sessionStorage.setItem('notatv_pin',PIN)}catch(e){}showApp()})
+    .catch(function(e){if(e.message!='auth')$('connerr').textContent=T('No connection to the TV')});
+};
+$('pin').addEventListener('keydown',function(e){if(e.key=='Enter')$('pinbtn').click()});
+$('forget').onclick=function(){forget();showConnect('')};
+
+/* ---------- keys: gathered while one request is on its way, so nothing is lost and the order is kept ---------- */
+var kq=[],kbusy=false;
+function key(k){
+  buzz();kq.push(k);if(kq.length>24)kq.splice(0,kq.length-24);pumpKeys();
+}
+function pumpKeys(){
+  if(kbusy||!kq.length)return;
+  kbusy=true;var ks=kq.splice(0,kq.length).join(',');
+  post({_key:ks}).then(function(r){kbusy=false;if(!r.ok)toast(tr(r.text));pumpKeys()}).catch(function(e){kbusy=false;kq=[];fail(e)});
+}
+/* buttons with data-k: a key; with data-rep: repeats while held */
+function bindKey(b){
+  var rep=b.hasAttribute('data-rep'),t1,t2;
+  function stop(){clearTimeout(t1);clearInterval(t2);b.classList.remove('f')}
+  b.addEventListener('pointerdown',function(e){
+    e.preventDefault();var k=b.getAttribute('data-k');key(k);b.classList.add('f'); /* read now: the now-playing arrows change with live TV */
+    if(rep)t1=setTimeout(function(){t2=setInterval(function(){key(k)},140)},420);
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(n){b.addEventListener(n,stop)});
+  b.addEventListener('click',function(e){e.preventDefault()});
+}
+document.querySelectorAll('[data-k]').forEach(bindKey);
+
+/* ---------- the touch area: a swipe moves one step per 44 px, held at the end it keeps going; a tap = OK ---------- */
+(function(){
+  var pad=$('pad'),STEP=44,s=null,rep=null;
+  var ch={up:pad.querySelector('.u'),down:pad.querySelector('.d'),left:pad.querySelector('.l'),right:pad.querySelector('.r')};
+  function flash(k){var c=ch[k];if(!c)return;c.classList.add('f');void c.offsetWidth;setTimeout(function(){c.classList.remove('f')},30)}
+  function step(k){key(k);flash(k)}
+  function pos(e){var r=pad.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+  function stopRep(){clearTimeout(rep&&rep.t);clearInterval(rep&&rep.i);rep=null}
+  pad.addEventListener('pointerdown',function(e){
+    e.preventDefault();pad.setPointerCapture(e.pointerId);pad.classList.add('touch','used');
+    var p=pos(e);s={x0:p.x,y0:p.y,ax:p.x,ay:p.y,axis:null,moved:false,t:Date.now(),last:null};
+    pad.style.setProperty('--x',p.x+'px');pad.style.setProperty('--y',p.y+'px');
+  });
+  pad.addEventListener('pointermove',function(e){
+    if(!s)return;var p=pos(e);
+    pad.style.setProperty('--x',p.x+'px');pad.style.setProperty('--y',p.y+'px');
+    var dx=p.x-s.ax,dy=p.y-s.ay;
+    if(!s.axis&&(Math.abs(dx)>14||Math.abs(dy)>14))s.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    if(Math.abs(p.x-s.x0)>10||Math.abs(p.y-s.y0)>10)s.moved=true;
+    var d=s.axis=='x'?dx:s.axis=='y'?dy:0,k=null;
+    while(Math.abs(d)>=STEP){
+      k=s.axis=='x'?(d>0?'right':'left'):(d>0?'down':'up');step(k);s.last=k;
+      if(s.axis=='x')s.ax+=d>0?STEP:-STEP;else s.ay+=d>0?STEP:-STEP;
+      d+=d>0?-STEP:STEP;
+    }
+    /* holding still after a swipe: the same way again and again, like holding the arrow on the remote */
+    stopRep();
+    if(s.last){var last=s.last;rep={t:setTimeout(function(){rep.i=setInterval(function(){step(last)},150)},380)}}
+  });
+  function end(e){
+    if(!s)return;stopRep();
+    if(e.type=='pointerup'&&!s.moved&&Date.now()-s.t<450){
+      key('ok');var p=pos(e),r=document.createElement('i');r.className='ripple';r.style.left=p.x+'px';r.style.top=p.y+'px';
+      pad.appendChild(r);setTimeout(function(){r.remove()},500);
+    }
+    s=null;pad.classList.remove('touch');
+  }
+  pad.addEventListener('pointerup',end);pad.addEventListener('pointercancel',end);
+})();
+
+/* remote mode: swipe or buttons (remembered on this phone) */
+function setMode(m){
+  document.querySelectorAll('#modeseg button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-m')==m)});
+  $('pad').classList.toggle('hide',m!='touch');$('dpad').classList.toggle('hide',m!='dpad');
+  try{localStorage.setItem('notatv_mode',m)}catch(e){}
+}
+document.querySelectorAll('#modeseg button').forEach(function(b){b.onclick=function(){setMode(b.getAttribute('data-m'))}});
+var mode0='touch';try{mode0=localStorage.getItem('notatv_mode')||'touch'}catch(e){}
+setMode(mode0=='dpad'?'dpad':'touch');
+
+/* ---------- views ---------- */
+function view(name){
+  ['remote','setup','more'].forEach(function(n){$('v-'+n).classList.toggle('hide',n!=name)});
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-v')==name)});
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){view(b.getAttribute('data-v'))}});
+document.querySelectorAll('.acc>.row').forEach(function(r){r.onclick=function(){
+  var a=r.parentNode,open=!a.classList.contains('open');
+  document.querySelectorAll('.acc').forEach(function(x){x.classList.remove('open')});
+  if(open)a.classList.add('open');
+}});
+
+/* texts that depend on the connection (refreshed after the language has loaded) */
+function refreshTexts(){
+  var lockSvg='<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  var keySvg='<svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/></svg>';
+  $('connic').innerHTML=KEY?lockSvg:keySvg;
+  $('conntx').textContent=KEY?T('Encrypted with the QR code'):T('Connected with the code');
+  $('connsub').textContent=KEY?T('Everything you send is encrypted.'):T('Scan the QR code on the TV to send logins.');
+  $('lock').classList.toggle('hide',!!KEY);
+  document.querySelectorAll('form[data-secret] input,form[data-secret] button').forEach(function(x){x.disabled=!KEY});
+  setPill();
+}
+
+/* ---------- what the TV shows: a long poll while the page is open and in front, never in the background ---------- */
+var stK='',stCtl=null,stOn=false,stFails=0,tv=null,sleepOn=false,online=null,stTimer=null;
+function setPill(){
+  var p=$('pill');p.classList.toggle('on',online===true);p.classList.toggle('off',online===false);
+  $('pilltx').textContent=online===false?T('No connection'):sleepOn?T('Sleeping'):KEY?T('Connected · encrypted'):T('Connected');
+}
+function startState(){if(stOn||!connected||document.hidden)return;stOn=true;stFails=0;pollState()}
+function stopState(){stOn=false;clearTimeout(stTimer);if(stCtl){try{stCtl.abort()}catch(e){}stCtl=null}}
+function pollState(){
+  if(!stOn)return;
+  stCtl=window.AbortController?new AbortController():null;
+  var to=setTimeout(function(){stCtl&&stCtl.abort()},30000);
+  call('state','since='+encodeURIComponent(stK),stCtl&&stCtl.signal).then(function(r){
+    clearTimeout(to);if(!stOn)return;
+    if(!r.ok)throw new Error('http');
+    var j=JSON.parse(unseal(r.text));
+    stFails=0;online=true;stK=j.k||'';sleepOn=!!j.sleep;applyTV(j.tv);setPill();
+    stTimer=setTimeout(pollState,60);
+  }).catch(function(e){
+    clearTimeout(to);
+    if(e&&e.message=='auth'||!stOn)return;
+    stFails++;if(stFails>1){online=false;setPill()}
+    stTimer=setTimeout(pollState,Math.min(10000,1000*stFails));
+  });
+}
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopState();else startState()});
+window.addEventListener('pagehide',stopState);
+
+function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
+var playAt=0,playPos=0,playTick=null;
+function applyTV(t){
+  tv=t||null;
+  if(t&&t.name)$('devname').textContent=t.name;
+  var p=t&&t.play;
+  $('np').classList.toggle('hide',!p);$('vol').classList.toggle('hide',!p);
+  clearInterval(playTick);
+  if(p){
+    $('npt').textContent=p.t||'';$('nps').textContent=p.s||'';
+    $('npvod').classList.toggle('hide',!!p.live||!p.dur);$('nplive').classList.toggle('hide',!p.live);
+    $('npprev').setAttribute('data-k',p.live?'up':'left');$('npnext').setAttribute('data-k',p.live?'down':'right');
+    $('npprev').querySelector('svg').innerHTML=p.live?'<path d="m6 15 6-6 6 6"/>':'<path d="M11 17 6 12l5-5M18 17l-5-5 5-5"/>';
+    $('npnext').querySelector('svg').innerHTML=p.live?'<path d="m6 9 6 6 6-6"/>':'<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>';
+    $('npprev').querySelector('.sr').textContent=p.live?T('Previous channel'):T('Back 10 s');
+    $('npnext').querySelector('.sr').textContent=p.live?T('Next channel'):T('Forward 10 s');
+    $('npicon').innerHTML=p.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
+    playPos=p.pos||0;playAt=Date.now();
+    var draw=function(){
+      var now=p.paused?playPos:playPos+(Date.now()-playAt)/1000;if(p.dur)now=Math.min(now,p.dur);
+      $('nppos').textContent=fmt(now);$('npdur').textContent=p.dur?'-'+fmt(p.dur-now):'';
+      $('npbar').style.width=p.dur?(100*now/p.dur)+'%':'0';
+    };
+    draw();if(!p.paused)playTick=setInterval(draw,1000);
+  }
+  kbState(t&&t.kb);
+}
+
+/* ---------- type on the TV: the TV's keyboard opens -> this field opens; what you type shows on the TV at once ---------- */
+var kbId=0,kbOpen=null,tSent='',tBusy=false,tWant=null,tTimer=null,sheetManual=false;
+function openSheet(){$('scrim').classList.add('on');$('tsheet').classList.add('on');setTimeout(function(){$('tinput').focus()},250)}
+function closeSheet(){$('tsheet').classList.remove('on');if(!$('csheet').classList.contains('on'))$('scrim').classList.remove('on');$('tinput').blur();sheetManual=false}
+function kbState(kb){
+  kbOpen=kb||null;
+  if(kb&&kb.id!==kbId){ /* a new text field on the TV: an empty field here */
+    kbId=kb.id;$('tinput').value='';tSent='';tWant=null;
+    $('ttitle').textContent=kb.title||T('Type on the TV');
+    $('tinput').type=kb.pw?'password':'text';
+    openSheet();
+  } else if(!kb&&$('tsheet').classList.contains('on')&&!sheetManual){
+    $('tinput').value='';tSent='';closeSheet();
+  }
+  if(!kb)kbId=0;
+  var live=$('tlive');live.classList.toggle('no',!kb);
+  $('tlivetx').textContent=kb?T('Shows on the TV while you type'):T('Open a text field on the TV first (e.g. search or password)');
+  $('tsub').textContent=kb&&kb.title?T('The text field on the TV'):'';
+}
+function sendLive(){
+  clearTimeout(tTimer);tTimer=null;
+  if(tBusy||tWant===null||!kbOpen)return;
+  var t=tWant;tWant=null;if(t===tSent)return;
+  tBusy=true;
+  post({_textlive:t}).then(function(){tBusy=false;tSent=t;sendLive()}).catch(function(e){tBusy=false;fail(e)});
+}
+$('tinput').addEventListener('input',function(){
+  if(!kbOpen)return;tWant=$('tinput').value;if(!tTimer)tTimer=setTimeout(sendLive,110);
+});
+$('tclear').onclick=function(){$('tinput').value='';$('tinput').focus();if(kbOpen){tWant='';sendLive()}};
+$('tform').onsubmit=function(e){
+  e.preventDefault();
+  var t=$('tinput').value;
+  if(!kbOpen&&!t){closeSheet();return}
+  clearTimeout(tTimer);tTimer=null;tWant=null;
+  var go=function(){
+    if(tBusy){setTimeout(go,60);return}
+    post(kbOpen?{_textdone:t}:{_text:t}).then(function(r){
+      if(!r.ok){toast(tr(r.text));return}
+      $('tinput').value='';tSent='';kbId=kbOpen?kbOpen.id:0;closeSheet();
+      toast(kbOpen?T('Sent to TV'):tr(r.text=='OK'?T('Sent to TV'):r.text));
+    }).catch(fail);
   };
-  r.readAsText(f);
+  go();
+};
+$('tcancel').onclick=closeSheet;
+$('scrim').onclick=function(){closeSheet();closeConfirm()};
+$('typebtn').onclick=$('kbtop').onclick=function(){
+  sheetManual=true;
+  if(!kbOpen){$('ttitle').textContent=T('Type on the TV');$('tinput').type='text'}
+  kbState(kbOpen);openSheet();
+};
+
+/* ---------- confirm ---------- */
+var cCb=null;
+function confirmBox(title,msg,yes,cb){
+  $('ctitle').textContent=title;$('cmsg').textContent=msg;$('cyes').textContent=yes;cCb=cb;
+  $('scrim').classList.add('on');$('csheet').classList.add('on');
 }
-function ytUpload(){
-  var f=document.getElementById('ytfile').files[0];
-  if(!f){toast(T('Choose cookies.txt'));return}
-  var r=new FileReader();
-  r.onload=function(){
-    var b='yt_name='+encodeURIComponent(v('ytname'))+'&_ytcookies='+encodeURIComponent(r.result);
-    post(b).then(function(x){toast(tr(x.text))}).catch(function(e){if(e.message!='auth')toast(T('No connection'))});
-  };
-  r.readAsText(f);
+function closeConfirm(){$('csheet').classList.remove('on');if(!$('tsheet').classList.contains('on'))$('scrim').classList.remove('on');cCb=null}
+$('cno').onclick=closeConfirm;
+$('cyes').onclick=function(){var c=cCb;closeConfirm();c&&c()};
+
+/* ---------- power ---------- */
+function power(p){
+  post({_power:p}).then(function(r){toast(r.ok?tr(r.text):(r.text?tr(r.text):T('Error')))}).catch(fail);
 }
+document.querySelectorAll('[data-p]').forEach(function(b){b.onclick=function(){
+  var p=b.getAttribute('data-p');buzz();
+  if(p=='sleep')confirmBox(T('Sleep'),T('Stop playback and turn the TV off? (The box stays on)'),T('Sleep'),function(){power(p)});
+  else if(p=='reboot')confirmBox(T('Restart'),T('Restart the box?'),T('Restart'),function(){power(p)});
+  else power(p);
+}});
+
+/* ---------- setup forms: a clear answer under the form, the fields emptied once it is sent ---------- */
+function result(form,ok,wait,text){
+  var d=form.querySelector('.done');if(!d){d=document.createElement('div');form.appendChild(d)}
+  d.className='done'+(ok&&!wait?'':' wait');
+  d.innerHTML=(ok?'<svg viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></svg>':'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>')+'<span></span>';
+  d.querySelector('span').textContent=text;
+  clearTimeout(form._t);form._t=setTimeout(function(){d.remove()},12000);
+}
+function submit(form,body,clear){
+  var b=form.querySelector('button');b.disabled=true;
+  call('set',body).then(function(r){
+    b.disabled=!KEY&&form.hasAttribute('data-secret');
+    var wait=r.ok&&r.text=='Approve on the TV';
+    result(form,r.ok,wait,wait?T('Sent - approve it on the TV'):r.text=='OK'?T('Sent to TV'):tr(r.text));
+    if(r.ok)clear.forEach(function(id){var x=$(id);if(x.type=='file'){x.value='';fileLabel(x)}else x.value=''});
+  }).catch(function(e){b.disabled=false;fail(e)});
+}
+function fileLabel(inp){var l=inp.parentNode.querySelector('b');if(!l._t)l._t=l.textContent;l.textContent=inp.files&&inp.files[0]?inp.files[0].name:l._t}
+document.querySelectorAll('.file input').forEach(function(i){i.onchange=function(){fileLabel(i)}});
+function readFile(id,cb){
+  var f=$(id).files[0];if(!f)return false;
+  var r=new FileReader();r.onload=function(){cb(r.result)};r.readAsText(f);return true;
+}
+document.querySelectorAll('#iptvseg button').forEach(function(b){b.onclick=function(){
+  var m=b.getAttribute('data-m');
+  document.querySelectorAll('#iptvseg button').forEach(function(x){x.classList.toggle('on',x==b)});
+  $('f-m3u').classList.toggle('hide',m!='m3u');$('f-xtream').classList.toggle('hide',m!='xtream');
+}});
+$('f-m3u').onsubmit=function(e){e.preventDefault();if(!v('iptv_url')){$('iptv_url').focus();return}
+  submit(this,enc({iptv_url:v('iptv_url'),iptv_epg:v('iptv_epg')}),['iptv_url','iptv_epg'])};
+$('f-xtream').onsubmit=function(e){e.preventDefault();if(!v('xs')){$('xs').focus();return}
+  submit(this,enc({xtream_server:v('xs'),xtream_user:v('xu'),xtream_pass:v('xp'),iptv_url:''}),['xs','xu','xp'])};
+$('f-share').onsubmit=function(e){e.preventDefault();if(!v('share')){$('share').focus();return}
+  submit(this,enc({media_share:v('share')}),['share'])};
+$('f-ytsubs').onsubmit=function(e){e.preventDefault();var f=this;
+  if(!readFile('ytsubsfile',function(t){submit(f,'_ytsubs='+encodeURIComponent(t),['ytsubsfile'])}))toast(T('Choose subscriptions.csv'))};
+$('f-ytacc').onsubmit=function(e){e.preventDefault();var f=this;
+  if(!readFile('ytfile',function(t){submit(f,'yt_name='+encodeURIComponent(v('ytname'))+'&_ytcookies='+encodeURIComponent(t),['ytname','ytfile'])}))toast(T('Choose cookies.txt'))};
+
+/* ---------- logs ---------- */
+$('logsbtn').onclick=function(){
+  toast(T('Collecting logs…'));
+  call('logs','_logs=1').then(function(r){
+    if(!r.headers){toast(T('Error'));return}
+    var m=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/);
+    return r.blob().then(function(b){
+      var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=m?m[1]:'notatv-logs.tar.gz';
+      document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000);
+    });
+  }).catch(fail);
+};
+
+/* ---------- start ---------- */
+if(KEY||PIN)call('set','_ping=1').then(function(r){if(r.ok)showApp();else showConnect(tr(r.text))}).catch(function(e){if(e.message!='auth')showConnect(T('No connection to the TV'))});
+else showConnect('');
+refreshTexts();
 </script>
 </body>
 </html>

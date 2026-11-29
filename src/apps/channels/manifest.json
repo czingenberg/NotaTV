@@ -1,6 +1,6 @@
 {
   "id": "channels",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 2,
   "name": "Channels",
   "desc": "Your own TV channels from your movies and shows",
@@ -12,10 +12,13 @@
   "default": false,
   "experimental": true,
   "changes": {
-    "summary": "Channels on NotaTV",
+    "summary": "Channels keep running and zap quicker",
     "points": [
-      "Your Plex and Jellyfin library as TV channels that are already running",
-      "Zap with up and down like in Live TV"
+      "A channel no longer jumps to the next channel after a few programs",
+      "Zapping back to a channel starts where it is now",
+      "Zapping is quicker",
+      "Titles without a known length are left out, so the channels keep to the clock",
+      "Signing in to Plex or Jellyfin later makes the channels at once"
     ]
   }
 }

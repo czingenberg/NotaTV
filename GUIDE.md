@@ -37,6 +37,8 @@ The TV's own remote works over HDMI-CEC. Everything can be done with **the arrow
 
 **The color keys are shortcuts** to things that are also on the screen: 🔴 Red opens the menu, 🟢 Green info, 🟡 Yellow acts on the selected item (e.g. favorite), 🔵 Blue search. On a PC keyboard, F2-F5 are the color keys, Esc is Back and Enter is OK.
 
+**Typing:** the on-screen keyboard is one row of characters at the top. ←/→ move along it, and holding the arrow goes faster the longer you hold it; ↓ reaches *abc / ABC / 123#*, Space, Delete, Clear and Done. A USB or Bluetooth keyboard and the phone page work too. Prefer all the keys at once? *Settings → Language and subtitles → On-screen keyboard: Grid*.
+
 **During playback:**
 - OK pauses and resumes, and Back stops.
 - ←/→ seek, and seeking speeds up while you hold the key, from 10 s up to 10 min per step.
@@ -44,7 +46,7 @@ The TV's own remote works over HDMI-CEC. Everything can be done with **the arrow
 - In Live TV, ↑/↓ or CH± changes channel, and → opens the menu.
 - Game streaming is the exception: the arrows, OK and Back go to the game, so 🔴 Red opens the menu (a controller quits with Select + Start + LB + RB).
 
-**Home screen:** the apps are a grid of seven per row (the default) or a **carousel**: one row where the app in focus is the biggest. Choose under *Settings → Home screen → Layout*. In the grid, a banner at the top shows what you can continue in the app in focus. *Edit home screen* is in the control center: the tile in focus shakes a little, and OK picks it up.
+**Home screen:** the apps are a grid of seven per row (the default) or a **carousel**: one row where the app in focus is the biggest. Choose under *Settings → Home screen → Layout*. In the grid, a banner at the top shows what you can continue in the app in focus. In the carousel, *Continue watching* or *Recent channels* for the app in focus peeks in below the names: ↓ goes into the row, ↑ back. *Edit home screen* is in the control center: the tile in focus shakes a little, and OK picks it up.
 
 **Control center:** the button by the clock (↑ from the first row of apps), 🔴 Red on the home screen or the Power key. It shows the time, the box's name and address, a **sleep timer** (OK steps through off, 15, 30, 60, 90 and 120 minutes; a message one minute before, then the box goes to sleep), shortcuts to Bluetooth, Picture, Network, *Edit home screen* and All settings, and Sleep, Restart and Power off.
 
@@ -54,10 +56,12 @@ The TV's own remote works over HDMI-CEC. Everything can be done with **the arrow
 
 ### Phone page
 
-Scan the QR code under *Settings → Network → Connect a phone* with the phone's camera (or open `http://<box IP>`). From there you can:
-- use the remote control
-- type straight into a text field on the TV
-- set up IPTV, Xtream Codes, YouTube and network drives
+Scan the QR code under *Settings → Network → Connect a phone* with the phone's camera (or open `http://<box IP>`). The page has three tabs:
+- **Remote:** swipe on the touch area to move (one step per swipe, keep the finger still at the end and it keeps going), tap to select - or *Buttons* for arrows and OK. Back, Home, Menu and Play/pause below. While something plays, a card shows what it is with the position, play/pause and ±10 s (live TV: channel up/down), and volume buttons appear.
+- **Set up:** Live TV (M3U or Xtream Codes), YouTube (subscriptions, account) and network drive. The fields are emptied once they are sent.
+- **More:** turn on, sleep, restart, download logs, and the connection.
+
+**Typing:** when a text field opens on the TV, a text field opens on the phone by itself. What you type shows on the TV as you type; *Done* finishes it, and the field on the phone is emptied.
 
 Keys and text work right away. **Playlists, logins, network drives, names and YouTube accounts are only saved after you approve them on the TV.**
 
@@ -65,7 +69,7 @@ Keys and text work right away. **Playlists, logins, network drives, names and Yo
 
 Without the QR code the page asks for the code (set in the setup guide, *Settings → Network → Phone page code*, 6-8 digits). With the code you can use the remote and type text, but **logins, playlists, network drives and YouTube accounts are only accepted encrypted**. 10 wrong codes in 10 minutes lock the page, and it only accepts POST requests of at most 512 KB.
 
-The web server runs as its own user without access to settings or logins; it only hands requests to a small service that checks them (from 1.0.25).
+The web server runs as its own user without access to settings or logins; it only hands requests to a small service that checks them (from 1.0.25). What the page knows about the TV (that a text field is open and its name, what plays) comes back encrypted with the same key, never the text in the field; the box only writes it while a phone page is open and asking, and the page stops asking when it is closed or in the background.
 
 ---
 
@@ -79,7 +83,7 @@ M3U playlist or Xtream Codes login (live channels only). Channels are grouped by
 
 ### Plex
 
-Sign in via `plex.tv/link`. Several servers, hubs, libraries, "Continue watching" and direct play. Search covers all servers. Two home styles: *hero* or *focus*.
+Sign in via `plex.tv/link`. Several servers, hubs, libraries, "Continue watching" and direct play. Search covers all servers. Two home styles: *hero* or *focus*. When the server has to convert a film with 5.1 sound (720p/1080p, trailers, HDR conversion), the app asks the server for surround audio instead of stereo.
 
 ### Jellyfin
 
@@ -131,7 +135,11 @@ The Danish spot price with VAT hour by hour, today and tomorrow (from about 13:0
 
 ### Tesla
 
-Reads your own TeslaMate over its MQTT server (port 1883), read only: nothing is sent to the car and nothing is saved on disk. Battery, range, charging, climate, tyres, locks and doors, the car seen from above, where it is, route with arrival time, model and software. The side menu chooses the car, turns each part on or off, and puts up to 3 cars small at the top of the home screen.
+Reads your own TeslaMate over its MQTT server (port 1883), read only: nothing is sent to the car and nothing is saved on disk. With several cars, tabs at the top show them all (paint, name, battery, state), and ←/→ change car. One screen shows the battery (with the route and arrival time while driving), where the car is (with a dimmed map when *Map* is on), and four tiles: charging, climate, locks and doors (with the car seen from above) and tyres, plus a line with model and software. ← on the first car opens the menu: turn each part on or off, put up to 3 cars small at the top of the home screen, or change server.
+
+### Experimental apps
+
+The App Store lists apps that are not fully tested yet in their own section, *Experimental apps*: **Immich** (your photos, also in the screensaver), **Home Assistant** (lights, heat, scenes and notifications on the TV), **Cameras** (from Home Assistant or RTSP, with a doorbell view), **Channels** (your own TV channels made from Plex or Jellyfin) and **Retro games** (NES, Game Boy and PlayStation through RetroArch). They may have bugs - a problem report helps.
 
 ### Media
 
@@ -141,7 +149,7 @@ USB drives are mounted automatically. SMB network drives (with a login or as a g
 
 **Finding servers** (Plex, Jellyfin, Seerr, Flimmer, TeslaMate) only searches your local network: Plex GDM, Jellyfin UDP 7359, and a scan of your own subnet for the other servers' ports.
 
-**Subtitles from OpenSubtitles** (Plex and Jellyfin): choose *Search subtitles* in the player menu. It needs a free API key: create an account on opensubtitles.com, make a key under *Consumers* and enter it in *Settings → Language and subtitles*, together with your OpenSubtitles username and password (OpenSubtitles may refuse downloads without a login). Movies are found by their TMDB id, episodes by show, season and episode; the subtitle you pick is turned on at once.
+**Search subtitles** (Plex and Jellyfin): choose *Search subtitles* in the player menu. Your own server is asked first - no key needed: Plex searches its own subtitle sources, Jellyfin needs a subtitle plugin on the server and a user allowed to manage subtitles; the one you pick is saved next to the file on the server and turned on. **OpenSubtitles** results come after them if you add a free API key: create an account on opensubtitles.com, make a key under *Consumers* and enter it in *Settings → Language and subtitles*, together with your OpenSubtitles username and password (OpenSubtitles may refuse downloads without a login). Movies are found by their TMDB id, episodes by show, season and episode; the subtitle you pick is turned on at once.
 
 ---
 
@@ -199,6 +207,8 @@ The user interface is in **English** (the default) and **Danish**. Change it und
 ---
 
 ## Troubleshooting
+
+**Send a problem report:** *Settings → System → Send a problem report*. Write what went wrong (or nothing), and the box shows what will be sent before you press *Send*: your text, the version, the board, how long it has been on and the last lines of the log, with IP and MAC addresses, e-mail addresses, server names, logins, codes and keys removed. No settings. You get a report number.
 
 **Get the logs without SSH:** *Settings → System → Get the logs* shows the box's address and code. Open it on a phone or computer and press *Download logs*: one `.tar.gz` with all logs, system info and settings, with passwords, tokens and logins removed. Nothing is sent anywhere by itself. For more detail, turn on *Settings → Advanced → Troubleshooting log* first: every network request is logged, and the logs are kept across restarts until you turn it off.
 

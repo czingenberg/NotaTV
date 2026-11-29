@@ -222,6 +222,7 @@ typedef struct {
     int srv; /* server-indeks i S[] */
     bool hdr; /* the video track is HDR (PQ/HLG) */
     int width; /* video width (0 = unknown) */
+    int achannels; /* the file's audio channels (Media audioChannels, 0 = unknown) */
     bool full; /* stream info is known (full metadata, not a list entry) */
 } PItem;
 
@@ -316,6 +317,7 @@ static void pitem_parse(PItem *it, cJSON *m, int si) {
     if (part) {
         it->part = jstr(part, "key");
         it->width = (int)json_num(media, "width");
+        it->achannels = (int)json_num(media, "audioChannels");
         it->full = cJSON_GetObjectItem(part, "Stream") != NULL;
         cJSON *st;
         int n_audio = 0, n_emb = 0, n_ext = 0, sel_emb = 0, sel_ext = 0;
@@ -706,16 +708,166 @@ static void plex_progress(void *ud, double pos, double dur, bool ended, bool pau
              p->rating_key, p->rating_key, paused ? "paused" : "playing", (int)(pos * 1000), (int)(dur * 1000));
 }
 
+/* ---------- subtitles (STATUS 130) ----------
+ * First the Plex server's own search (as the official apps: GET {item}/subtitles, PUT {item}/subtitles?key= makes
+ * the server download it, and it then shows up as a new subtitle stream of the file) - no OpenSubtitles key needed.
+ * Then OpenSubtitles with the user's key, if one is set. Runs in the player's subtitle thread, one at a time. */
+static struct {
+    char uri[300], token[300], rk[32];
+    char *key[24];         /* the server's results */
+    int n;                 /* how many of the labels are the server's (the rest are OpenSubtitles') */
+    char **known;          /* the subtitle streams the file had before (to find the new one) */
+    int n_known;
+} psub;
+
+static void psub_clear(void) {
+    for (int i = 0; i < psub.n; i++) free(psub.key[i]);
+    for (int i = 0; i < psub.n_known; i++) free(psub.known[i]);
+    free(psub.known);
+    explicit_bzero(&psub, sizeof psub); /* the server address and token */
+}
+
+static cJSON *psub_req(const char *method, const char *path, HttpBuf *raw) {
+    char *url = str_printf("%s%s%sX-Plex-Token=%s", psub.uri, path, strchr(path, '?') ? "&" : "?", psub.token);
+    Hdrs H;
+    HttpBuf b;
+    memset(&b, 0, sizeof b);
+    cJSON *j = NULL;
+    bool ok = http_request(method, url, plex_headers(&H, psub.token), method[0] == 'P' ? "" : NULL, &b, 15) && b.status / 100 == 2;
+    if (ok && b.data) j = cJSON_Parse(b.data);
+    if (raw) *raw = b; else http_free(&b);
+    explicit_bzero(url, strlen(url));
+    free(url);
+    return j;
+}
+
+/* the file's subtitle streams that the server has as files (key "/library/streams/N") */
+static int psub_streams(char ***out) {
+    *out = NULL;
+    char path[64];
+    snprintf(path, sizeof path, "/library/metadata/%s", psub.rk);
+    cJSON *j = psub_req("GET", path, NULL);
+    cJSON *m = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(j, "MediaContainer"), "Metadata"), 0);
+    cJSON *part = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetArrayItem(cJSON_GetObjectItem(m, "Media"), 0), "Part"), 0);
+    int n = 0;
+    cJSON *st;
+    cJSON_ArrayForEach(st, cJSON_GetObjectItem(part, "Stream")) {
+        const char *k = cJSON_GetStringValue(cJSON_GetObjectItem(st, "key"));
+        if ((int)json_num(st, "streamType") != 3 || !k) continue;
+        *out = xrealloc(*out, sizeof **out * (n + 1));
+        (*out)[n++] = str_dup(k);
+    }
+    cJSON_Delete(j);
+    return n;
+}
+
+/* the languages to search in (2 letters, from the player's subtitle setting), at most 2 */
+static int psub_langs(char out[2][4]) {
+    char tmp[128];
+    snprintf(tmp, sizeof tmp, "%s", cfg_get("sub_lang", lang_media_default("sub_lang")));
+    int n = 0;
+    char *sv_t;
+    for (char *t = strtok_r(tmp, ",", &sv_t); t && n < 2; t = strtok_r(NULL, ",", &sv_t)) {
+        if (strlen(t) != 2 || !strcmp(t, "dk") || (n && !strcmp(out[0], t))) continue;
+        snprintf(out[n++], 4, "%s", t);
+    }
+    if (!n) snprintf(out[n++], 4, "%s", strcmp(i18n_lang(), "da") ? "en" : "da");
+    return n;
+}
+
 static int plex_sub_search(void *ud, char ***labels) {
     PlayUd *p = ud;
     PItem *it = p->it;
-    bool ep = it->type && !strcmp(it->type, "episode");
-    if (ep) return subs_search(0, it->show, it->parent_index, it->index, labels);
-    char q[300];
-    snprintf(q, sizeof q, "%s %s", it->title ? it->title : "", it->year ? it->year : "");
-    return subs_search(it->tmdb, q, 0, 0, labels);
+    *labels = NULL;
+    psub_clear();
+    int n = 0;
+    if (it->rating_key && srv_ok(p->srv)) {
+        snprintf(psub.uri, sizeof psub.uri, "%s", S[p->srv].uri);
+        snprintf(psub.token, sizeof psub.token, "%s", S[p->srv].token);
+        snprintf(psub.rk, sizeof psub.rk, "%s", it->rating_key);
+        psub.n_known = psub_streams(&psub.known);
+        char langs[2][4];
+        int nl = psub_langs(langs);
+        for (int l = 0; l < nl; l++) {
+            char path[128];
+            snprintf(path, sizeof path, "/library/metadata/%s/subtitles?language=%s&hearingImpaired=0&forced=0", psub.rk, langs[l]);
+            cJSON *j = psub_req("GET", path, NULL);
+            cJSON *st;
+            cJSON_ArrayForEach(st, cJSON_GetObjectItem(cJSON_GetObjectItem(j, "MediaContainer"), "Stream")) {
+                const char *k = cJSON_GetStringValue(cJSON_GetObjectItem(st, "key"));
+                if (!k || n >= 24) continue;
+                const char *lang = cJSON_GetStringValue(cJSON_GetObjectItem(st, "language"));
+                const char *dt = cJSON_GetStringValue(cJSON_GetObjectItem(st, "displayTitle"));
+                const char *title = cJSON_GetStringValue(cJSON_GetObjectItem(st, "title"));
+                *labels = xrealloc(*labels, sizeof **labels * (n + 1));
+                (*labels)[n] = str_printf("%s%s%s", dt ? dt : lang ? lang : langs[l], title && *title ? " · " : "", title ? title : "");
+                psub.key[n++] = str_dup(k);
+            }
+            cJSON_Delete(j);
+        }
+        psub.n = n;
+        SDL_Log("plex: the server found %d subtitles", n);
+    }
+    /* OpenSubtitles with the user's own key as well */
+    if (*cfg_get("os_apikey", "")) {
+        char **os = NULL;
+        int no;
+        bool ep = it->type && !strcmp(it->type, "episode");
+        if (ep) no = subs_search(0, it->show, it->parent_index, it->index, &os);
+        else {
+            char q[300];
+            snprintf(q, sizeof q, "%s %s", it->title ? it->title : "", it->year ? it->year : "");
+            no = subs_search(it->tmdb, q, 0, 0, &os);
+        }
+        if (no > 0) {
+            *labels = xrealloc(*labels, sizeof **labels * (n + no));
+            for (int i = 0; i < no; i++) (*labels)[n + i] = os[i];
+            n += no;
+        }
+        free(os);
+    }
+    return n;
 }
-static char *plex_sub_fetch(void *ud, int idx) { (void)ud; return subs_fetch(idx); }
+
+static char *plex_sub_fetch(void *ud, int idx) {
+    (void)ud;
+    if (idx >= psub.n) return subs_fetch(idx - psub.n);
+    if (idx < 0) return NULL;
+    /* the server downloads it and adds it to the file; wait for the new stream (up to 15 s) */
+    char *e = url_encode(psub.key[idx]), *path = str_printf("/library/metadata/%s/subtitles?key=%s", psub.rk, e);
+    free(e);
+    HttpBuf raw;
+    cJSON_Delete(psub_req("PUT", path, &raw));
+    int status = raw.status;
+    http_free(&raw);
+    free(path);
+    if (status / 100 != 2) { SDL_Log("plex: the server could not take the subtitle (%d)", status); return NULL; }
+    char *got = NULL;
+    for (int t = 0; t < 15 && !got; t++) {
+        SDL_Delay(1000);
+        char **now;
+        int nn = psub_streams(&now);
+        for (int i = 0; i < nn; i++) {
+            bool old = false;
+            for (int k = 0; k < psub.n_known && !old; k++) old = !strcmp(now[i], psub.known[k]);
+            if (!old && !got) got = str_dup(now[i]);
+            free(now[i]);
+        }
+        free(now);
+    }
+    if (!got) { SDL_Log("plex: the subtitle did not show up on the server"); return NULL; }
+    /* it counts as known now (choosing it again in the same playback finds nothing new otherwise) */
+    psub.known = xrealloc(psub.known, sizeof *psub.known * (psub.n_known + 1));
+    psub.known[psub.n_known++] = str_dup(got);
+    char *url = str_printf("%s%s?X-Plex-Token=%s", psub.uri, got, psub.token);
+    char *file = str_printf("/tmp/notatv-plexsub-%s-%d.srt", psub.rk, idx);
+    bool ok = http_download(url, file, 30);
+    explicit_bzero(url, strlen(url));
+    free(url);
+    free(got);
+    if (!ok) { unlink(file); free(file); return NULL; }
+    return file;
+}
 
 static const char *const plex_qualities[] = {"Original", "1080p", "720p", "480p", NULL};
 
@@ -761,7 +913,7 @@ static void plex_skip_info(void *ud, PlaySkip *sk) {
 
 /* List responses (the episode list behind "next episode") have no stream info. Fetch the
    full item before playback, so Plex's subtitle and audio choice, the subtitle files and HDR are known. */
-typedef struct { char *url, *token; HttpBuf b; bool ok; SDL_AtomicInt done, refs; } FullJob;
+typedef struct { char *url, *token; HttpBuf b; bool ok, bare; SDL_AtomicInt done, refs; } FullJob;
 static void fulljob_unref(FullJob *f) {
     if (SDL_AddAtomicInt(&f->refs, -1) != 1) return;
     http_free(&f->b);
@@ -772,7 +924,9 @@ static void fulljob_unref(FullJob *f) {
 static int fulljob_thread(void *arg) {
     FullJob *f = arg;
     Hdrs H;
-    f->ok = http_request("GET", f->url, plex_headers(&H, f->token), NULL, &f->b, 6) && f->b.data;
+    /* bare: everything is in the address, as mpv will ask (plex_headers says Platform Linux) */
+    static const char *const json_only[] = {"Accept: application/json", NULL};
+    f->ok = http_request("GET", f->url, f->bare ? json_only : plex_headers(&H, f->token), NULL, &f->b, 6) && f->b.data;
     SDL_SetAtomicInt(&f->done, 1);
     fulljob_unref(f);
     return 0;
@@ -823,6 +977,95 @@ static bool plex_ensure_full(PItem *it) {
     return true;
 }
 
+/* ---------- surround when the server transcodes (STATUS 2) ----------
+ * The transcode address must say X-Plex-Platform=Chrome (Linux/Generic give 400), and Plex's Chrome profile only
+ * allows AAC stereo. The profile can be extended with X-Plex-Client-Profile-Extra, but its syntax is not documented
+ * and an earlier try did not work, so the app asks the server first: /video/:/transcode/universal/decision answers
+ * what the transcode would give without starting it. The first extension that gives more than 2 channels is used
+ * (remembered per server for this session); none = the address as before, so nothing can get worse. */
+static const char *const surround_try[] = {
+    /* Dolby Digital 5.1 (the receiver can take it as passthrough, mpv decodes it otherwise) */
+    "add-transcode-target-audio-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=ac3)"
+    "+add-limitation(scope=videoAudioCodec&scopeName=ac3&type=upperBound&name=audio.channels&value=6)",
+    "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=ac3)"
+    "+add-limitation(scope=videoAudioCodec&scopeName=ac3&type=upperBound&name=audio.channels&value=6)",
+    /* AAC 5.1 */
+    "add-limitation(scope=videoAudioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=6&onlyTranscodes=true)",
+};
+#define N_SURROUND_TRY ((int)(sizeof surround_try / sizeof *surround_try))
+static struct { char uri[256]; int pick; } surround_memo[4]; /* pick: index in surround_try, -1 = none works */
+static int surround_memo_n;
+
+/* GET in a thread with the usual spinner; false = failed or Back (*cancelled) */
+static bool plex_fetch_wait(const char *url, const char *token, bool bare, HttpBuf *out, bool *cancelled) {
+    *cancelled = false;
+    memset(out, 0, sizeof *out);
+    FullJob *f = calloc(1, sizeof *f);
+    if (!f) return false;
+    f->url = str_dup(url);
+    f->token = str_dup(token);
+    f->bare = bare;
+    SDL_SetAtomicInt(&f->refs, 2);
+    SDL_Thread *t = SDL_CreateThread(fulljob_thread, "plex-decision", f);
+    if (!t) { fulljob_unref(f); fulljob_unref(f); return false; }
+    SDL_DetachThread(t);
+    double t0 = app_time();
+    while (!SDL_GetAtomicInt(&f->done) && !*cancelled) *cancelled = app_wait_frame(app_time() - t0 > 0.3 ? T("Loading…") : NULL);
+    if (*cancelled) { fulljob_unref(f); return false; }
+    bool ok = f->ok;
+    *out = f->b;
+    memset(&f->b, 0, sizeof f->b);
+    fulljob_unref(f);
+    return ok;
+}
+
+/* the most audio channels the decision answer gives (0 = no answer) */
+static int decision_channels(const char *json) {
+    cJSON *j = cJSON_Parse(json);
+    cJSON *mc = j ? cJSON_GetObjectItem(j, "MediaContainer") : NULL;
+    cJSON *m = cJSON_GetArrayItem(cJSON_GetObjectItem(mc, "Metadata"), 0);
+    cJSON *media = cJSON_GetArrayItem(cJSON_GetObjectItem(m, "Media"), 0);
+    cJSON *part = cJSON_GetArrayItem(cJSON_GetObjectItem(media, "Part"), 0);
+    int ch = 0;
+    cJSON *st;
+    cJSON_ArrayForEach(st, cJSON_GetObjectItem(part, "Stream"))
+        if ((int)json_num(st, "streamType") == 2 && (int)json_num(st, "channels") > ch) ch = (int)json_num(st, "channels");
+    if (!ch && media) ch = (int)json_num(media, "audioChannels");
+    cJSON_Delete(j);
+    return ch;
+}
+
+/* "&X-Plex-Client-Profile-Extra=..." for a transcode of it (malloc'ed, "" = none); q = the address after the path,
+   the same as start.m3u8 gets. false = Back was pressed. */
+static bool plex_surround_param(const PSrv *sv, const PItem *it, const char *q, char **out) {
+    *out = str_dup("");
+    if (it->achannels > 0 && it->achannels <= 2) return true; /* the file is stereo: nothing to win */
+    int memo = -1;
+    for (int i = 0; i < surround_memo_n; i++) if (!strcmp(surround_memo[i].uri, sv->uri)) memo = i;
+    if (memo >= 0 && surround_memo[memo].pick < 0) return true;
+    int from = memo >= 0 ? surround_memo[memo].pick : 0, to = memo >= 0 ? from + 1 : N_SURROUND_TRY, pick = -1;
+    for (int v = from; v < to; v++) {
+        char *e = url_encode(surround_try[v]);
+        char *url = str_printf("%s/video/:/transcode/universal/decision?%s&X-Plex-Client-Profile-Extra=%s", sv->uri, q, e);
+        HttpBuf b;
+        bool cancelled;
+        bool ok = plex_fetch_wait(url, sv->token, true, &b, &cancelled);
+        int ch = ok && b.data ? decision_channels(b.data) : 0;
+        http_free(&b);
+        free(url);
+        if (cancelled) { free(e); return false; }
+        SDL_Log("plex: surround try %d: %s, %d channels", v, ok ? "answer" : "no answer", ch);
+        if (ch > 2) { pick = v; free(*out); *out = str_printf("&X-Plex-Client-Profile-Extra=%s", e); free(e); break; }
+        free(e);
+    }
+    /* remembered only when the file had surround (a stereo file says nothing about the server) */
+    if (memo < 0 && it->achannels > 2 && surround_memo_n < 4) {
+        snprintf(surround_memo[surround_memo_n].uri, sizeof surround_memo[0].uri, "%s", sv->uri);
+        surround_memo[surround_memo_n++].pick = pick;
+    }
+    return true;
+}
+
 /* true = played to the end (or "Next episode" was pressed). watched (optional): counted as watched. next (optional):
    receives the next episode when it is known, also when playback was stopped early. */
 static bool plex_play(PItem *it, double start, bool *watched, PItem *next) {
@@ -866,11 +1109,24 @@ static bool plex_play(PItem *it, double start, bool *watched, PItem *next) {
             /* the server's HLS stream carries no subtitle track, so the server burns the subtitle chosen in Plex
                into the picture (also with "Language setting"); none when subtitles are off or none is chosen */
             bool burn = !is_extra && strcmp(cfg_get("plex_subs", "plex"), "off") && it->sid > 0;
-            url = str_printf("%s/video/:/transcode/universal/start.m3u8?path=%s&offset=%d&protocol=hls&mediaIndex=0&partIndex=0"
-                             "&directPlay=0&directStream=1&fastSeek=1&videoResolution=%dx%d&maxVideoBitrate=%d&subtitles=%s"
-                             "&X-Plex-Platform=Chrome&X-Plex-Product=NotaTV&X-Plex-Client-Identifier=%s&session=notatv-%ld&X-Plex-Token=%s",
-                             sv->uri, ep_, (int)start, w, h, kbps, burn ? "burn" : "none", plex_client_id(), (long)time(NULL), sv->token);
+            char *q = str_printf("path=%s&offset=%d&protocol=hls&mediaIndex=0&partIndex=0"
+                                 "&directPlay=0&directStream=1&fastSeek=1&videoResolution=%dx%d&maxVideoBitrate=%d&subtitles=%s"
+                                 "&X-Plex-Platform=Chrome&X-Plex-Product=NotaTV&X-Plex-Client-Identifier=%s&session=notatv-%ld&X-Plex-Token=%s",
+                                 ep_, (int)start, w, h, kbps, burn ? "burn" : "none", plex_client_id(), (long)time(NULL), sv->token);
             free(ep_);
+            char *sur;
+            if (!plex_surround_param(sv, it, q, &sur)) { /* Back while the server was asked */
+                explicit_bzero(q, strlen(q));
+                free(q);
+                free(sur);
+                for (int i = 0; i < ne; i++) free(extra[i]);
+                free(extra);
+                break;
+            }
+            url = str_printf("%s/video/:/transcode/universal/start.m3u8?%s%s", sv->uri, q, sur);
+            explicit_bzero(q, strlen(q));
+            free(q);
+            free(sur);
         }
         pu.rating_key = is_extra ? NULL : it->rating_key;
         pu.offset = direct ? 0 : start;
@@ -892,7 +1148,9 @@ static bool plex_play(PItem *it, double start, bool *watched, PItem *next) {
         /* direct play: Plex already knows whether it is HDR (saves an ffprobe); a transcoded stream is SDR */
         if (it->full) rq.media_hdr = direct && it->hdr ? 2 : 1;
         rq.media_w = direct ? it->width : 0;
+        if (player_set_sub_keyless && !is_extra) player_set_sub_keyless(true); /* the server searches (NotaTV 1.0.34+) */
         PlayResult res = player_run(&rq);
+        psub_clear(); /* the player has waited for its subtitle thread */
         for (int i = 0; i < ne; i++) free(extra[i]);
         free(extra);
         free(url);
@@ -2298,6 +2556,9 @@ static void open_item(PItem *it) {
 /* sign out: the login, the servers (with their tokens), what is shown on the home screen and the leftovers in memory and /tmp */
 void plex_forget(void) {
     plex_gen++; /* replies from before the sign-out are ignored */
+    psub_clear();
+    memset(surround_memo, 0, sizeof surround_memo); /* the server addresses */
+    surround_memo_n = 0;
     cfg_set("plex_token", "");
     cfg_set("plex_server_uri", "");
     cfg_set("plex_server_token", "");

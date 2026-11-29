@@ -36,7 +36,8 @@ The box only contacts outside services when you use a feature, with one exceptio
 | data.elprisapi.dk | Electricity price, only with a grid company chosen or when Energi Data Service does not answer: at most every 6 hours, to cross-check the grid tariffs or stand in for Energi Data Service. Sends the price area and the grid company (no account, the key is the app's own) |
 | Your TeslaMate's MQTT server (local network) | Tesla |
 | tile.openstreetmap.org | Tesla → Map (off until you turn it on) |
-| api.opensubtitles.com | Subtitle search in the player (the title or TMDB id and your languages; your login when you download) |
+| Your Plex/Jellyfin server | Subtitle search in the player in Plex and Jellyfin asks your own server first (it searches its own subtitle sources and saves the one you choose next to the file) |
+| api.opensubtitles.com | Subtitle search in the player with your own OpenSubtitles key (the title or TMDB id and your languages; your login when you download) |
 | itunes.apple.com, musicbrainz.org, coverartarchive.org | Cover art for Bluetooth music (artist and album or track; can be turned off) |
 | api.github.com, github.com | Updates, the App Store and its tools (yt-dlp and Node.js for YouTube) |
 | pool.ntp.org | Setting the clock at startup |

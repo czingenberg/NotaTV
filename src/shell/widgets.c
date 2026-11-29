@@ -31,6 +31,7 @@ typedef struct {
     int grow, gcol;  /* grid: focus */
     KbDone cb;
     void *ud;
+    int id; /* keyboard_info (the phone page) */
 } Kb;
 
 enum { KB_SET_LO, KB_SET_HI, KB_SET_SYM, KB_SETS };
@@ -49,6 +50,7 @@ enum { KB_B_LO, KB_B_HI, KB_B_SYM, KB_B_SPACE, KB_B_DEL, KB_B_CLEAR, KB_B_DONE, 
 #define KB_VMAX 45.0
 #define KB_HOLD_DELAY 0.6 /* s of holding before it speeds up */
 static Screen *kb_screen;
+static int kb_serial; /* a new id for each keyboard (the phone page clears its field) */
 
 static int utf8_len(const char *s) {
     int n = 0;
@@ -500,15 +502,29 @@ void keyboard_open(const char *title, const char *initial, bool password, KbDone
     s->destroy = kb_destroy;
     s->overlay = true;
     kb_screen = s;
+    k->id = ++kb_serial;
     if (!input_evdev_active()) SDL_StartTextInput(SDL_GetKeyboardFocus());
     app_push(s);
 }
 
-void keyboard_inject(const char *text) {
-    if (!kb_screen || app_top() != kb_screen) { app_toast(T("Open a text field on the TV first")); return; }
+void keyboard_inject_ex(const char *text, int mode) {
+    if (!kb_screen || app_top() != kb_screen) {
+        if (mode != 1) app_toast(T("Open a text field on the TV first"));
+        return;
+    }
     Kb *k = kb_screen->st;
     snprintf(k->text, sizeof k->text, "%s", text);
-    app_toast(T("Text received from phone"));
+    if (mode == 2) kb_finish(kb_screen, true);
+    else if (mode == 0) app_toast(T("Text received from phone"));
+}
+void keyboard_inject(const char *text) { keyboard_inject_ex(text, 0); }
+
+int keyboard_info(char *title, size_t n, bool *password) {
+    if (!kb_screen || app_top() != kb_screen) return 0;
+    Kb *k = kb_screen->st;
+    snprintf(title, n, "%s", k->title);
+    *password = k->password;
+    return k->id;
 }
 
 /* ================= Confirm dialog ================= */

@@ -823,6 +823,8 @@ static const struct { const char *n; Action a; bool inbox; } named_keys[] = {
     {"up", A_UP, true}, {"down", A_DOWN, true}, {"left", A_LEFT, true}, {"right", A_RIGHT, true},
     {"ok", A_OK, true}, {"back", A_BACK, true}, {"home", A_HOME, true}, {"menu", A_MENU, true},
     {"playpause", A_PLAYPAUSE, true}, {"info", A_INFO, false}, {"yellow", A_YELLOW, false},
+    /* the new phone page (135): volume (in the player, like the remote's volume keys) */
+    {"volup", A_VOLUP, true}, {"voldown", A_VOLDOWN, true}, {"mute", A_MUTE, true},
     /* color keys: the same meaning as the remote (input.c) */
     {"red", A_MENU, false}, {"green", A_INFO, false}, {"blue", A_SEARCH, false}, {"power", A_POWER, false},
     {"bs", A_BACKSPACE, false}, {"pp", A_PLAYPAUSE, false}};
@@ -833,10 +835,20 @@ static void push_named_key_ex(const char *name, bool inbox, bool repeat) {
 static void push_named_key(const char *name, bool inbox) { push_named_key_ex(name, inbox, false); }
 static char inbox_shot[256]; /* screenshot requested via the inbox (_shot) - for debugging */
 
+/* "up,up,right": several keys in one message (the phone page's touch area sends them gathered) */
+static void push_key_list(char *val) {
+    char *sv;
+    int n = 0;
+    for (char *k = strtok_r(val, ",", &sv); k && n < 32; k = strtok_r(NULL, ",", &sv), n++) push_named_key(k, true);
+}
+
 static void inbox_check(void) {
-    static double last;
-    if (app_time() - last < 0.5) return;
-    last = app_time();
+    /* every 0.5 s as always; for 30 s after something came from the phone every 0.05 s (keys feel at once),
+       then back to 0.5 s - nothing runs faster while no phone is used */
+    static double last, fast_until;
+    double now = app_time();
+    if (now - last < (now < fast_until ? 0.05 : 0.5)) return;
+    last = now;
     DIR *d = opendir("/tmp/notatv-inbox");
     if (!d) return;
     struct dirent *e;
@@ -855,7 +867,10 @@ static void inbox_check(void) {
         unlink(path);
         size_t l = strlen(val);
         while (l && (val[l - 1] == '\n' || val[l - 1] == '\r')) val[--l] = 0;
+        fast_until = now + 30;
         if (!strcmp(e->d_name, "_text")) keyboard_inject(val);
+        else if (!strcmp(e->d_name, "_textlive")) keyboard_inject_ex(val, 1); /* while typing on the phone */
+        else if (!strcmp(e->d_name, "_textdone")) keyboard_inject_ex(val, 2);
         else if (!strcmp(e->d_name, "_toast")) app_toast("%s", tr_msg(val));
         else if (!strcmp(e->d_name, "_pending")) pending_show(val);
         else if (!strcmp(e->d_name, "_wake")) { screensaver = false; input_touch(); } /* "Turn on" on the phone page */
@@ -871,8 +886,8 @@ static void inbox_check(void) {
         else if (!strcmp(e->d_name, "_moon")) { /* developer mode only: start tvmoon (test) */
             if (cfg_int("ssh_enabled", 0)) moon_inbox(val);
         }
-        else if (!strcmp(e->d_name, "_key")) {
-            push_named_key(val, true);
+        else if (!strcmp(e->d_name, "_key") || !strncmp(e->d_name, "_key.", 5)) {
+            push_key_list(val); /* _key.<n>: one file per request, so keys sent close together are not lost */
         } else if (e->d_name[0] == '_') {
             apps_inbox(e->d_name, val); /* e.g. _ytpending: an account for the YouTube app */
         } else {
@@ -900,6 +915,7 @@ void app_background_tick(bool playing) {
     soft_sleep_wake(); /* a key press ends soft sleep - also during playback (remote key stops it) */
     idle_sleep_tick(playing); /* automatic sleep - also while a video plays ("Are you still watching?") */
     power_warn_tick(); /* too weak power supply: one notification per start (also during video) */
+    phone_state_tick(); /* the phone page's view of the TV - only while a phone asks */
     if (playing) return;
     dlna_tick();
     mirror_tick();
@@ -955,6 +971,8 @@ static void script_step(void) {
     else if (cmd[0] == 'q') running = false;
     else if (cmd[0] == 't' && cmd[1] == ':') {
         for (char *p = cmd + 2; *p; p++) input_push(A_CHAR, (unsigned char)*p, false);
+    } else if (!strcmp(cmd, "k:enter")) { /* Enter on a physical keyboard (the on-screen keyboard: Done after typing) */
+        input_push(A_OK, '\n', false);
     } else if (cmd[0] == 'k' && cmd[1] == ':') {
         push_named_key(cmd + 2, false);
     } else if (cmd[0] == 'r' && cmd[1] == ':') { /* r:right = a repeat of a held key */
