@@ -3,35 +3,500 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid "Plex, Jellyfin and Emby - based on Plezy"
-msgstr "Plex, Jellyfin og Emby - bygget på Plezy"
+msgid "Account"
+msgstr "Konto"
 
-msgid "Peezy is incomplete - install it again in the App Store"
-msgstr "Peezy er ikke hel - installér den igen i App Store"
+msgid "Accounts and servers"
+msgstr "Konti og servere"
 
-msgid "Peezy could not start"
-msgstr "Peezy kunne ikke starte"
+msgid "Add Jellyfin or Emby"
+msgstr "Tilføj Jellyfin eller Emby"
 
-msgid "Peezy stopped unexpectedly"
-msgstr "Peezy stoppede uventet"
+msgid "All"
+msgstr "Alle"
 
-msgid "Sign out of Peezy"
-msgstr "Log ud af Peezy"
+msgid "All genres"
+msgstr "Alle genrer"
 
-msgid "Deletes all servers, accounts and settings Peezy has saved on this TV"
-msgstr "Sletter alle servere, konti og indstillinger, Peezy har gemt på dette tv"
+msgid "Cancel"
+msgstr "Annuller"
 
-msgid "Peezy starts and is easier to use on a TV"
-msgstr "Peezy starter og er lettere at bruge på et tv"
+msgid "Cannot be reached"
+msgstr "Kan ikke nås"
 
-msgid "Fixed: Peezy could not start (the database was not found)"
-msgstr "Rettet: Peezy kunne ikke starte (databasen blev ikke fundet)"
+msgid "Cannot reach plex.tv - check the network"
+msgstr "Kan ikke nå plex.tv - tjek netværket"
 
-msgid "Back on the remote works, also on the error screen"
-msgstr "Tilbage på fjernbetjeningen virker, også på fejlskærmen"
+msgid "Cast"
+msgstr "Medvirkende"
 
-msgid "Text and buttons have the right size on 4K TVs"
-msgstr "Tekst og knapper har den rigtige størrelse på 4K-tv"
+msgid "Collections"
+msgstr "Samlinger"
 
-msgid "Plex sign-in: scan the QR code or type the code at plex.tv/link"
-msgstr "Plex-login: scan QR-koden eller skriv koden på plex.tv/link"
+msgid "Continue Watching"
+msgstr "Fortsæt med at se"
+
+msgid "Could not get your servers from plex.tv"
+msgstr "Kunne ikke hente dine servere fra plex.tv"
+
+msgid "Could not play this - the server did not answer"
+msgstr "Kunne ikke afspille - serveren svarede ikke"
+
+msgid "Could not sign in"
+msgstr "Kunne ikke logge ind"
+
+msgid "%dh %02dm"
+msgstr "%d t %02d m"
+
+msgid "%dm"
+msgstr "%d m"
+
+msgid "%d season"
+msgstr "%d sæson"
+
+msgid "%d seasons"
+msgstr "%d sæsoner"
+
+msgid "%d title"
+msgstr "%d titel"
+
+msgid "%d titles"
+msgstr "%d titler"
+
+msgid "Enter the address myself"
+msgstr "Skriv adressen selv"
+
+msgid "Episode"
+msgstr "Afsnit"
+
+msgid "Episodes"
+msgstr "Afsnit"
+
+msgid "Genre"
+msgstr "Genre"
+
+msgid "Hidden"
+msgstr "Skjult"
+
+msgid "Hide in Peezy"
+msgstr "Skjul i Peezy"
+
+msgid "Home"
+msgstr "Hjem"
+
+msgid "In this collection"
+msgstr "I denne samling"
+
+msgid "Loading…"
+msgstr "Henter…"
+
+msgid "Looking for servers on your network…"
+msgstr "Leder efter servere på dit netværk…"
+
+msgid "Looking for the server…"
+msgstr "Leder efter serveren…"
+
+msgid "Mark as unwatched"
+msgstr "Markér som ikke set"
+
+msgid "Mark as watched"
+msgstr "Markér som set"
+
+msgid "Marked as unwatched"
+msgstr "Markeret som ikke set"
+
+msgid "Marked as watched"
+msgstr "Markeret som set"
+
+msgid "More"
+msgstr "Mere"
+
+msgid "Movie"
+msgstr "Film"
+
+msgid "Movies"
+msgstr "Film"
+
+msgid "No genres in this library"
+msgstr "Ingen genrer i dette bibliotek"
+
+msgid "No Jellyfin or Emby server answered at that address"
+msgstr "Ingen Jellyfin- eller Emby-server svarede på den adresse"
+
+msgid "Normal order"
+msgstr "Normal rækkefølge"
+
+msgid "Nothing found"
+msgstr "Intet fundet"
+
+msgid "Nothing here"
+msgstr "Intet her"
+
+msgid "Nothing here yet"
+msgstr "Intet her endnu"
+
+msgid "Nothing matches the filter."
+msgstr "Intet passer til filteret."
+
+msgid "Nothing to play yet"
+msgstr "Intet at afspille endnu"
+
+msgid "OK: try again   ·   Back: cancel"
+msgstr "OK: prøv igen   ·   Tilbage: annuller"
+
+msgid "On your phone or computer, go to  plex.tv/link  and enter this code:"
+msgstr "Gå til  plex.tv/link  på din telefon eller computer, og skriv denne kode:"
+
+msgid "or scan the code"
+msgstr "eller scan koden"
+
+msgid "Password"
+msgstr "Adgangskode"
+
+msgid "Peezy forgets the sign-in and the servers that came with it."
+msgstr "Peezy glemmer login og de servere, der fulgte med."
+
+msgid "Play"
+msgstr "Afspil"
+
+msgid "Play from the beginning"
+msgstr "Afspil fra begyndelsen"
+
+msgid "Play S%d E%d"
+msgstr "Afspil S%d E%d"
+
+msgid "Plex, Jellyfin and Emby in one app"
+msgstr "Plex, Jellyfin og Emby i én app"
+
+msgid "Plex, Jellyfin and Emby in one place. Sign in to your servers to get started - you can add more later."
+msgstr "Plex, Jellyfin og Emby samlet ét sted. Log ind på dine servere for at komme i gang - du kan tilføje flere senere."
+
+msgid "Rating"
+msgstr "Bedømmelse"
+
+msgid "Recently added"
+msgstr "Senest tilføjet"
+
+msgid "Recently Added in %s"
+msgstr "Senest tilføjet i %s"
+
+msgid "Release year"
+msgstr "Udgivelsesår"
+
+msgid "Resume"
+msgstr "Genoptag"
+
+msgid "Resume S%d E%d"
+msgstr "Genoptag S%d E%d"
+
+msgid "Reversed"
+msgstr "Omvendt"
+
+msgid "S%d E%d"
+msgstr "S%d E%d"
+
+msgid "S%d E%d · %s"
+msgstr "S%d E%d · %s"
+
+msgid "Search"
+msgstr "Søg"
+
+msgid "Search all servers"
+msgstr "Søg på alle servere"
+
+msgid "Season"
+msgstr "Sæson"
+
+msgid "Server address (e.g. 192.168.1.10:8096)"
+msgstr "Serverens adresse (fx 192.168.1.10:8096)"
+
+msgid "Servers on your network"
+msgstr "Servere på dit netværk"
+
+msgid "Show in Peezy"
+msgstr "Vis i Peezy"
+
+msgid "Shown in Peezy"
+msgstr "Vises i Peezy"
+
+msgid "Shows"
+msgstr "Serier"
+
+msgid "Signed in, but your Plex account has no servers"
+msgstr "Logget ind, men din Plex-konto har ingen servere"
+
+msgid "Signed in - finding your servers…"
+msgstr "Logget ind - finder dine servere…"
+
+msgid "Signed in to Plex as %s - %d servers"
+msgstr "Logget ind på Plex som %s - %d servere"
+
+msgid "Signed in to %s as %s"
+msgstr "Logget ind på %s som %s"
+
+msgid "Signed out"
+msgstr "Logget ud"
+
+msgid "Sign in again and find servers"
+msgstr "Log ind igen og find servere"
+
+msgid "Sign in to Plex"
+msgstr "Log ind på Plex"
+
+msgid "Sign in to Plex, Jellyfin or Emby, choose which servers Peezy shows, or sign out"
+msgstr "Log ind på Plex, Jellyfin eller Emby, vælg hvilke servere Peezy viser, eller log ud"
+
+msgid "Sign in to your servers to get started."
+msgstr "Log ind på dine servere for at komme i gang."
+
+msgid "Sign out"
+msgstr "Log ud"
+
+msgid "Sign out of Plex (%s)?"
+msgstr "Log ud af Plex (%s)?"
+
+msgid "Sign out of %s?"
+msgstr "Log ud af %s?"
+
+msgid "Sort by"
+msgstr "Sortér efter"
+
+msgid "Sort: %s"
+msgstr "Sortering: %s"
+
+msgid "%s (%s): username"
+msgstr "%s (%s): brugernavn"
+
+msgid "The server did not answer"
+msgstr "Serveren svarede ikke"
+
+msgid "This library is empty."
+msgstr "Dette bibliotek er tomt."
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "Try another word."
+msgstr "Prøv et andet ord."
+
+msgid "TV Show"
+msgstr "Serie"
+
+msgid "Unwatched only"
+msgstr "Kun ikke sete"
+
+msgid "Waiting for you to link…"
+msgstr "Venter på, at du forbinder…"
+
+msgid "Watched / unwatched"
+msgstr "Set / ikke set"
+
+msgid "Welcome to Peezy"
+msgstr "Velkommen til Peezy"
+
+msgid "Wrong username or password"
+msgstr "Forkert brugernavn eller adgangskode"
+
+msgid "Peezy is rebuilt as a real NotaTV app"
+msgstr "Peezy er bygget om som en rigtig NotaTV-app"
+
+msgid "Plex, Jellyfin and Emby in one app, several servers at once"
+msgstr "Plex, Jellyfin og Emby i én app, flere servere på én gang"
+
+msgid "Continue watching and search across all your servers"
+msgstr "Fortsæt med at se og søg på tværs af alle dine servere"
+
+msgid "Continue Watching in %s"
+msgstr "Fortsæt i %s"
+
+msgid "Next Up in %s"
+msgstr "Næste afsnit i %s"
+
+msgid "Playlist"
+msgstr "Playliste"
+
+msgid "Collection"
+msgstr "Samling"
+
+msgid "%d item"
+msgstr "%d titel"
+
+msgid "%d items"
+msgstr "%d titler"
+
+msgid "Recommended"
+msgstr "Anbefalet"
+
+msgid "Browse"
+msgstr "Gennemse"
+
+msgid "Playlists"
+msgstr "Playlister"
+
+msgid "Genres"
+msgstr "Genrer"
+
+msgid "No collections"
+msgstr "Ingen samlinger"
+
+msgid "This library has no collections."
+msgstr "Der er ingen samlinger i dette bibliotek."
+
+msgid "No playlists"
+msgstr "Ingen playlister"
+
+msgid "This server has no playlists yet."
+msgstr "Der er ingen playlister på serveren endnu."
+
+msgid "Nothing to recommend in this library yet."
+msgstr "Der er ikke noget at anbefale i dette bibliotek endnu."
+
+msgid "In this playlist"
+msgstr "På playlisten"
+
+msgid "Unknown"
+msgstr "Ukendt"
+
+msgid "More Like This"
+msgstr "Mere som dette"
+
+msgid "Extras"
+msgstr "Ekstra"
+
+msgid "This title has no audio tracks to choose from"
+msgstr "Der er ingen lydspor at vælge imellem"
+
+msgid "Audio track"
+msgstr "Lydspor"
+
+msgid "Off"
+msgstr "Fra"
+
+msgid "Subtitles"
+msgstr "Undertekster"
+
+msgid "The tracks are still being fetched"
+msgstr "Sporene hentes stadig"
+
+msgid "Audio: %s"
+msgstr "Lyd: %s"
+
+msgid "None"
+msgstr "Ingen"
+
+msgid "Subtitles: %s"
+msgstr "Undertekster: %s"
+
+msgid "Audio and subtitles"
+msgstr "Lyd og undertekster"
+
+msgid "Manage libraries"
+msgstr "Administrer biblioteker"
+
+msgid "Choose which libraries the side menu shows, and in which order"
+msgstr "Vælg hvilke biblioteker sidemenuen viser, og i hvilken rækkefølge"
+
+msgid "Show in the menu"
+msgstr "Vis i menuen"
+
+msgid "Hide in the menu"
+msgstr "Skjul i menuen"
+
+msgid "No libraries"
+msgstr "Ingen biblioteker"
+
+msgid "The servers did not answer, or they have no libraries."
+msgstr "Serverne svarede ikke, eller de har ingen biblioteker."
+
+msgid "Shown"
+msgstr "Vises"
+
+msgid "Move up"
+msgstr "Flyt op"
+
+msgid "Move down"
+msgstr "Flyt ned"
+
+msgid "Settings"
+msgstr "Indstillinger"
+
+msgid "Libraries"
+msgstr "Biblioteker"
+
+msgid "Hidden libraries (%d)"
+msgstr "Skjulte biblioteker (%d)"
+
+msgid "The servers"
+msgstr "Serverne"
+
+msgid "No network"
+msgstr "Intet netværk"
+
+msgid "The box is not on the network. Check the cable or the Wi-Fi in NotaTV's settings."
+msgstr "Boksen er ikke på nettet. Tjek kablet eller wifi i NotaTV's indstillinger."
+
+msgid "The server does not answer"
+msgstr "Serveren svarer ikke"
+
+msgid "%s does not answer. It may be turned off, or its address has changed."
+msgstr "%s svarer ikke. Den er måske slukket, eller dens adresse er ændret."
+
+msgid "%s do not answer. They may be turned off, or their addresses have changed."
+msgstr "%s svarer ikke. De er måske slukket, eller deres adresser er ændret."
+
+msgid "Sign in again"
+msgstr "Log ind igen"
+
+msgid "The sign-in to %s has expired or was removed. Sign in again to see it."
+msgstr "Login til %s er udløbet eller fjernet. Log ind igen for at se den."
+
+msgid "The server had a problem"
+msgstr "Serveren havde en fejl"
+
+msgid "%s answered with an error. Try again in a moment."
+msgstr "%s svarede med en fejl. Prøv igen om lidt."
+
+msgid "%s does not answer"
+msgstr "%s svarer ikke"
+
+msgid "%s answered with an error"
+msgstr "%s svarede med en fejl"
+
+msgid "Your libraries are empty."
+msgstr "Dine biblioteker er tomme."
+
+msgid "Try again"
+msgstr "Prøv igen"
+
+msgid "Original (best)"
+msgstr "Original (bedst)"
+
+msgid "As on the server"
+msgstr "Som på serveren"
+
+msgid "By NotaTV's languages"
+msgstr "Efter NotaTV's sprog"
+
+msgid "Quality"
+msgstr "Kvalitet"
+
+msgid "Original plays the file as it is. Choose a lower quality if the connection to the server is slow: the server then converts it (with surround sound when it can). Can also be changed while playing"
+msgstr "Original afspiller filen, som den er. Vælg en lavere kvalitet, hvis forbindelsen til serveren er langsom: så omkoder serveren den (med surroundlyd, når den kan). Kan også skiftes under afspilning"
+
+msgid "As on the server: the tracks chosen in Plex, Jellyfin or Emby. By NotaTV's languages: your languages under Language and subtitles. A track chosen on a title's page always wins"
+msgstr "Som på serveren: sporene valgt i Plex, Jellyfin eller Emby. Efter NotaTV's sprog: dine sprog under Sprog og undertekster. Et spor valgt på en titels side vinder altid"
+
+msgid "Quality: %s"
+msgstr "Kvalitet: %s"
+
+msgid "Libraries with Recommended, Collections, Playlists, Genres and an A-Z bar"
+msgstr "Biblioteker med Anbefalet, Samlinger, Playlister, Genrer og A-Z"
+
+msgid "Choose audio and subtitles on a title's page; subtitles found by your server"
+msgstr "Vælg lyd og undertekster på en titels side; undertekster findes af din server"
+
+msgid "Quality and surround sound under Settings - Apps - Peezy"
+msgstr "Kvalitet og surroundlyd under Indstillinger - Apps - Peezy"
+
+msgid "Plays with NotaTV's own player - a much smaller download"
+msgstr "Afspiller med NotaTV's egen afspiller - meget mindre at hente"

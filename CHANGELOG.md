@@ -6,13 +6,26 @@
 > - The phone page is new: swipe to move, type on the TV as you write, and see what is playing
 > - Search subtitles asks your own Plex or Jellyfin server first - no OpenSubtitles key needed
 > - Plex asks for surround sound when the server converts a film; Channels zap quicker and keep running
+> - Peezy (experimental) is rebuilt as a real NotaTV app: Plex, Jellyfin and Emby in one
 
 <!-- tldr:da
 Kort: En ny telefonside, undertekster uden nøgle i Plex og Jellyfin, og Kanaler der zapper hurtigere.
 - Telefonsiden er ny: swipe for at flytte, skriv på TV'et mens du skriver, og se hvad der spiller
 - Søg undertekster spørger først din egen Plex- eller Jellyfin-server - ingen OpenSubtitles-nøgle nødvendig
 - Plex beder om surround-lyd, når serveren omregner en film; Kanaler zapper hurtigere og kører videre
+- Peezy (eksperimentel) er bygget om som en rigtig NotaTV-app: Plex, Jellyfin og Emby i én
 -->
+
+**Peezy 2.0 (experimental, in the App Store under Experimental apps)**
+- Rebuilt from scratch as a NotaTV app (before: Plezy through Flutter): the download is about 0.5 MB instead of 90 MB, and it plays with NotaTV's own player (HDR, skip intro, next episode, subtitles).
+- Plex, Jellyfin and Emby in one app, several servers at once; the layout follows Plezy's TV layout.
+- Home: the focused title fills the screen, one row at a time; Continue watching across all servers, copies on two servers shown once.
+- Side menu: Home, Libraries (grouped by server, hidden libraries folded away), Search, Settings. Hide, show and order libraries under Settings - Apps - Peezy - Manage libraries.
+- Libraries: Recommended, Browse (sort, filters, an A-Z bar), Collections, Playlists and Genres; big libraries load only what is on screen.
+- A title's page: seasons, cast, extras and trailer, related titles, and what Play will use (picture, audio, subtitles) - which can be changed there. Plex saves the choice on the server.
+- In the player: Search subtitles asks your own server first.
+- Settings: quality (Original, or the server converts to 1080p/720p/480p with surround sound when it can - also in the player's menu), and whether audio and subtitles follow the server or NotaTV's languages.
+- When something fails it says what and offers Try again or Sign in again; a Plex server that changes address is found again by itself.
 
 **Phone page**
 - Rebuilt from scratch with three tabs: Remote, Set up and More.

@@ -139,7 +139,7 @@ Reads your own TeslaMate over its MQTT server (port 1883), read only: nothing is
 
 ### Experimental apps
 
-The App Store lists apps that are not fully tested yet in their own section, *Experimental apps*: **Immich** (your photos, also in the screensaver), **Home Assistant** (lights, heat, scenes and notifications on the TV), **Cameras** (from Home Assistant or RTSP, with a doorbell view), **Channels** (your own TV channels made from Plex or Jellyfin) and **Retro games** (NES, Game Boy and PlayStation through RetroArch). They may have bugs - a problem report helps.
+The App Store lists apps that are not fully tested yet in their own section, *Experimental apps*: **Immich** (your photos, also in the screensaver), **Home Assistant** (lights, heat, scenes and notifications on the TV), **Cameras** (from Home Assistant or RTSP, with a doorbell view), **Channels** (your own TV channels made from Plex or Jellyfin), **Retro games** (NES, Game Boy and PlayStation through RetroArch) and **Peezy** (Plex, Jellyfin and Emby in one app: several servers at once, continue watching and search across them, libraries with tabs and an A-Z bar, audio and subtitle choice, subtitles searched by your server, quality and surround under Settings - Apps - Peezy). They may have bugs - a problem report helps.
 
 ### Media
 

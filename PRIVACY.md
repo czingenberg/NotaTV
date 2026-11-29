@@ -16,6 +16,7 @@ The box only contacts outside services when you use a feature, with one exceptio
 |---|---|
 | plex.tv and your Plex servers | Plex |
 | Your Jellyfin server | Jellyfin, "Play On" |
+| plex.tv and your Plex, Jellyfin and Emby servers | Peezy (sign-in, your libraries, playback progress; the logins are kept in the app's own folder, readable only by the system, and deleted when you sign out or uninstall) |
 | YouTube (via yt-dlp) | YouTube, YouTube cast |
 | api.twitch.tv, id.twitch.tv, irc.chat.twitch.tv | Twitch (login, lists, anonymous chat) |
 | production.dr-massive.com, login.dr.dk + DR's image and video servers | DRTV (login only if you sign in) |
