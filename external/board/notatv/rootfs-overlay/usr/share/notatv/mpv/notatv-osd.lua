@@ -1181,3 +1181,31 @@ mp.observe_property("pause", "bool", function() render() end)
 mp.register_event("seek", function() show(3) end)
 timer = mp.add_periodic_timer(0.5, render)
 load_meta()
+
+-- ================= Cameras: the still the tile grew into, until the first frame =================
+-- The Cameras app opens a camera by letting its tile grow to full screen with the latest still, then starts
+-- mpv. Its picture (/tmp/notatv-cover.json -> a BGRA file) is shown here from the first OSD frame until the
+-- video's first frame, so there is no black "Loading…" between the two - the live picture takes over the still.
+local cover = {on = false, done = false}
+local function cover_try()
+    if cover.on or cover.done then return end
+    local d = mp.get_property_native("osd-dimensions")
+    if not d or not d.w or d.w <= 0 or not d.h or d.h <= 0 then return end
+    local f = io.open("/tmp/notatv-cover.json", "r")
+    if not f then cover.done = true; return end
+    local c = utils.parse_json(f:read("*a") or "")
+    f:close()
+    if not c or not c.file or not c.w or not c.h or c.w <= 0 or c.h <= 0 then cover.done = true; return end
+    local k = math.min(d.w / c.w, d.h / c.h)
+    local dw, dh = math.floor(c.w * k + 0.5), math.floor(c.h * k + 0.5)
+    mp.command_native({"overlay-add", 63, math.floor((d.w - dw) / 2), math.floor((d.h - dh) / 2), c.file, 0, "bgra",
+        c.w, c.h, c.w * 4, dw, dh})
+    cover.on = true
+end
+local function cover_off()
+    cover.done = true
+    if cover.on then mp.command_native({"overlay-remove", 63}); cover.on = false end
+end
+mp.observe_property("osd-dimensions", "native", function() if not started then cover_try() end end)
+mp.register_event("playback-restart", cover_off)
+mp.register_event("end-file", cover_off)

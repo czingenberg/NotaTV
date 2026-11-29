@@ -1,21 +1,39 @@
 {
   "id": "cameras",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 2,
   "name": "Cameras",
   "desc": "Live pictures from your cameras and who is at the door",
   "icon": "play",
-  "c1": [70, 70, 80],
-  "c2": [30, 30, 36],
-  "fg": [255, 255, 255],
+  "c1": [
+    70,
+    70,
+    80
+  ],
+  "c2": [
+    30,
+    30,
+    36
+  ],
+  "fg": [
+    255,
+    255,
+    255
+  ],
   "order": 87,
   "default": false,
   "experimental": true,
   "changes": {
-    "summary": "Cameras on NotaTV",
+    "summary": "Synology, Reolink and a network search",
     "points": [
-      "Cameras from Home Assistant and your own RTSP cameras",
-      "A small live picture when someone rings the doorbell"
+      "Search the network: finds Synology Surveillance Station, Reolink and other cameras",
+      "Choose which cameras to show - also from Home Assistant - and add several at once",
+      "Synology Surveillance Station: sign in once (also with a 2-step code)",
+      "Reolink: IP, username and password - the best stream the box plays well is picked by itself",
+      "Home Assistant cameras live in full quality (the camera's own stream instead of MJPEG)",
+      "OK on a camera gives its options: watch, rename or remove",
+      "A camera grows smoothly from its tile to full screen",
+      "Fixed: Live TV's channel name no longer shows at the bottom of a camera"
     ]
   }
 }

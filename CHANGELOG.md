@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.36
+
+> **In short:** Cameras 1.1.0 - Synology, Reolink, a network search and a smooth way to open a camera.
+> - Cameras: search the network for Synology Surveillance Station, Reolink and other cameras, and add several at once
+> - Cameras: Synology Surveillance Station with one login (also with a 2-step code), Reolink with IP, username and password - the best stream the box plays well is picked by itself
+> - Cameras: you choose which cameras to show, also from Home Assistant, and they play in full quality
+> - Cameras: OK on a camera gives its options (watch, rename, remove), and a camera grows smoothly from its tile to full screen
+> - Fixed: the last Live TV channel no longer shows at the bottom of a camera or another live stream
+
+<!-- tldr:da
+Kort: Kameraer 1.1.0 - Synology, Reolink, søgning på netværket og en blød måde at åbne et kamera på.
+- Kameraer: søg på netværket efter Synology Surveillance Station, Reolink og andre kameraer, og tilføj flere på én gang
+- Kameraer: Synology Surveillance Station med ét login (også med engangskode), Reolink med IP, brugernavn og adgangskode - den bedste stream, boksen afspiller godt, vælges af sig selv
+- Kameraer: du vælger selv, hvilke kameraer der vises, også fra Home Assistant, og de spiller i fuld kvalitet
+- Kameraer: OK på et kamera giver dets muligheder (se, omdøb, fjern), og et kamera vokser blødt fra sin flise til fuld skærm
+- Rettet: den sidste Live TV-kanal vises ikke længere i bunden af et kamera eller en anden live-stream
+-->
+
 ## 1.0.35
 
 > **In short:** A fix for the box freezing when Home is pressed during playback.

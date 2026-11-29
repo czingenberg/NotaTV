@@ -15,8 +15,6 @@ msgstr "Kameraets navn"
 msgid "Cameras"
 msgstr "Kameraer"
 
-msgid "Cameras from Home Assistant show up here by themselves, or add an RTSP camera with Add camera above."
-msgstr "Kameraer fra Home Assistant dukker selv op her, eller tilføj et RTSP-kamera med Tilføj kamera ovenfor."
 
 msgid "Cancel"
 msgstr "Annuller"
@@ -60,8 +58,6 @@ msgstr "Fjern kamera"
 msgid "Remove %s?"
 msgstr "Fjern %s?"
 
-msgid "RTSP address (rtsp://user:password@192.168.1.20:554/stream1)"
-msgstr "RTSP-adresse (rtsp://bruger:kode@192.168.1.20:554/stream1)"
 
 msgid "Someone is at the door"
 msgstr "Der er nogen ved døren"
@@ -75,14 +71,207 @@ msgstr "Dørklokken kræver Home Assistant-appen, logget ind"
 msgid "Which camera shows who is there?"
 msgstr "Hvilket kamera viser, hvem der står der?"
 
-msgid "Cameras on NotaTV"
-msgstr "Kameraer på NotaTV"
 
-msgid "Cameras from Home Assistant and your own RTSP cameras"
-msgstr "Kameraer fra Home Assistant og dine egne RTSP-kameraer"
 
-msgid "A small live picture when someone rings the doorbell"
-msgstr "Et lille live-billede, når nogen ringer på"
 
 msgid "Update NotaTV to use this app"
 msgstr "Opdatér NotaTV for at bruge denne app"
+
+msgid "Could not get the cameras from Synology"
+msgstr "Kunne ikke hente kameraerne fra Synology"
+
+msgid "Could not get the live picture from Synology"
+msgstr "Kunne ikke hente live-billedet fra Synology"
+
+
+msgid "Wrong username or password"
+msgstr "Forkert brugernavn eller adgangskode"
+
+msgid "Found no video on the camera - check that RTSP is turned on in its settings"
+msgstr "Fandt ingen video på kameraet - tjek at RTSP er slået til i dets indstillinger"
+
+msgid "Surveillance Station is not installed on the Synology"
+msgstr "Surveillance Station er ikke installeret på Synology'en"
+
+msgid "That user may not use Surveillance Station"
+msgstr "Den bruger må ikke bruge Surveillance Station"
+
+msgid "The code was not accepted"
+msgstr "Koden blev ikke godkendt"
+
+msgid "Could not reach the device - check the address"
+msgstr "Kunne ikke få fat i enheden - tjek adressen"
+
+msgid "Synology is connected"
+msgstr "Synology er forbundet"
+
+msgid "2-step code from your authenticator app"
+msgstr "Engangskode fra din godkendelses-app"
+
+msgid "The camera is already added"
+msgstr "Kameraet er allerede tilføjet"
+
+msgid "%d cameras added"
+msgstr "%d kameraer er tilføjet"
+
+msgid "RTSP was off in the camera - it has been turned on"
+msgstr "RTSP var slået fra i kameraet - det er nu slået til"
+
+msgid "Signing in to Synology…"
+msgstr "Logger ind på Synology…"
+
+msgid "Looking for the best picture from the camera…"
+msgstr "Finder det bedste billede fra kameraet…"
+
+
+msgid "Synology username"
+msgstr "Brugernavn på Synology"
+
+msgid "The camera's username"
+msgstr "Kameraets brugernavn"
+
+msgid "The Synology's IP address (e.g. 192.168.1.5)"
+msgstr "Synology'ens IP-adresse (fx 192.168.1.5)"
+
+msgid "The camera's IP address (e.g. 192.168.1.20)"
+msgstr "Kameraets IP-adresse (fx 192.168.1.20)"
+
+msgid "The camera's IP address, or a whole RTSP address (rtsp://...)"
+msgstr "Kameraets IP-adresse eller en hel RTSP-adresse (rtsp://...)"
+
+msgid "Found no cameras on the network - add one by hand"
+msgstr "Fandt ingen kameraer på netværket - tilføj et i hånden"
+
+msgid "Camera (RTSP)"
+msgstr "Kamera (RTSP)"
+
+
+
+msgid "Searching for cameras on the network…"
+msgstr "Søger efter kameraer på netværket…"
+
+msgid "Search the network"
+msgstr "Søg på netværket"
+
+msgid "Other camera (RTSP)"
+msgstr "Andet kamera (RTSP)"
+
+
+msgid "Disconnect Synology"
+msgstr "Afbryd Synology"
+
+msgid "Disconnect Synology?"
+msgstr "Afbryd Synology?"
+
+msgid "All the Synology cameras are removed from NotaTV, and the login is forgotten."
+msgstr "Alle Synology-kameraer fjernes fra NotaTV, og login glemmes."
+
+msgid "Disconnect"
+msgstr "Afbryd"
+
+msgid "Synology, Reolink and a network search"
+msgstr "Synology, Reolink og søgning på netværket"
+
+msgid "Search the network: finds Synology Surveillance Station, Reolink and other cameras"
+msgstr "Søg på netværket: finder Synology Surveillance Station, Reolink og andre kameraer"
+
+
+msgid "Reolink: IP, username and password - the best stream the box plays well is picked by itself"
+msgstr "Reolink: IP, brugernavn og adgangskode - den bedste stream, boksen afspiller godt, vælges af sig selv"
+
+msgid "Home Assistant cameras live in full quality (the camera's own stream instead of MJPEG)"
+msgstr "Kameraer fra Home Assistant live i fuld kvalitet (kameraets egen stream i stedet for MJPEG)"
+
+msgid "Fixed: Live TV's channel name no longer shows at the bottom of a camera"
+msgstr "Rettet: Live TV's kanalnavn vises ikke længere i bunden af et kamera"
+
+
+msgid "Add %d"
+msgstr "Tilføj %d"
+
+msgid "Add"
+msgstr "Tilføj"
+
+msgid "Select none"
+msgstr "Vælg ingen"
+
+msgid "Select all"
+msgstr "Vælg alle"
+
+msgid "Choose at least one"
+msgstr "Vælg mindst ét"
+
+msgid "Cannot reach Home Assistant"
+msgstr "Kan ikke få fat i Home Assistant"
+
+msgid "All the cameras from Home Assistant are added"
+msgstr "Alle kameraer fra Home Assistant er tilføjet"
+
+msgid "Cameras in Home Assistant"
+msgstr "Kameraer i Home Assistant"
+
+msgid "Sign in to the Home Assistant app first"
+msgstr "Log ind i Home Assistant-appen først"
+
+msgid "Getting the cameras from Home Assistant…"
+msgstr "Henter kameraerne fra Home Assistant…"
+
+msgid "All the cameras from Synology are added"
+msgstr "Alle kameraer fra Synology er tilføjet"
+
+msgid "Cameras in Surveillance Station"
+msgstr "Kameraer i Surveillance Station"
+
+msgid "Surveillance Station has no cameras"
+msgstr "Surveillance Station har ingen kameraer"
+
+msgid "Getting the cameras from Synology…"
+msgstr "Henter kameraerne fra Synology…"
+
+msgid "%d of %d could not be set up: %s"
+msgstr "%d af %d kunne ikke sættes op: %s"
+
+msgid "Setting up the cameras…"
+msgstr "Sætter kameraerne op…"
+
+msgid "Password for the cameras"
+msgstr "Adgangskode til kameraerne"
+
+msgid "The camera's password"
+msgstr "Kameraets adgangskode"
+
+msgid "Synology password"
+msgstr "Adgangskode til Synology"
+
+msgid "Username for the cameras (the same for all)"
+msgstr "Brugernavn til kameraerne (det samme for alle)"
+
+msgid "Camera %s"
+msgstr "Kamera %s"
+
+msgid "Found on the network"
+msgstr "Fundet på netværket"
+
+msgid "Already added"
+msgstr "Allerede tilføjet"
+
+msgid "Watch live"
+msgstr "Se live"
+
+msgid "Rename"
+msgstr "Omdøb"
+
+msgid "Choose Add camera above to search the network, or to add cameras from Home Assistant, Synology Surveillance Station, Reolink or others - several at once."
+msgstr "Vælg Tilføj kamera ovenfor for at søge på netværket eller tilføje kameraer fra Home Assistant, Synology Surveillance Station, Reolink eller andre - flere på én gang."
+
+msgid "Choose which cameras to show - also from Home Assistant - and add several at once"
+msgstr "Vælg selv hvilke kameraer der vises - også fra Home Assistant - og tilføj flere på én gang"
+
+msgid "Synology Surveillance Station: sign in once (also with a 2-step code)"
+msgstr "Synology Surveillance Station: log ind én gang (også med engangskode)"
+
+msgid "OK on a camera gives its options: watch, rename or remove"
+msgstr "OK på et kamera giver dets muligheder: se, omdøb eller fjern"
+
+msgid "A camera grows smoothly from its tile to full screen"
+msgstr "Et kamera vokser blødt fra sin flise til fuld skærm"

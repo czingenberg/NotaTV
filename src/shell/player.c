@@ -801,6 +801,12 @@ PlayResult player_run(const PlayRequest *rq) {
     double t_play = app_time();
     PlayResult res = player_run_inner(rq);
     phone_state_play_end();
+    /* Live TV's channel banner belongs to that playback only: the OSD script reads it for every live playback,
+       so a camera or DR TV live stream afterwards showed the last Live TV channel at the bottom */
+    unlink("/tmp/notatv-chan.json");
+    /* the same for the Cameras app's still that is shown until the first frame (notatv-osd.lua) */
+    unlink("/tmp/notatv-cover.json");
+    unlink("/tmp/notatv-cover.bgra");
     if (!res.cancelled) stats_played(rq->title, rq->subtitle, app_time() - t_play);
     pact.n = 0;
     run_cmd("%s resume >/dev/null 2>&1 &", qm);
