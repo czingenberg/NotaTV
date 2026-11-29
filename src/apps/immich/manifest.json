@@ -10,6 +10,7 @@
   "fg": [255, 255, 255],
   "order": 88,
   "default": false,
+  "experimental": true,
   "changes": {
     "summary": "Immich on NotaTV",
     "points": [

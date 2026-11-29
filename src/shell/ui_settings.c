@@ -570,10 +570,13 @@ static void act_language(void) {
     }
     choice_open(T("Language"), names, n, sel, lang_pick, NULL);
 }
+static const char *const kbstyle_o[] = {"row", "grid", NULL}, *const kbstyle_l[] = {N_("One row"), N_("Grid"), NULL};
 static const Item lang_items[] = {
     {N_("Language"), IT_ACTION, .action = act_language, .value = lang_value, .help = N_("The language of the menus. The user interface restarts when you change it")},
     {N_("Subtitle language"), IT_CYCLE, "sub_lang", "da,dan,dk,en,eng", lang_o, lang_l, .help = N_("The subtitles the player picks when a movie has several")},
     {N_("Audio language"), IT_CYCLE, "audio_lang", "da,dan,en,eng", alang_o, alang_l, .help = N_("The audio track the player picks when a movie has several")},
+    {N_("On-screen keyboard"), IT_CYCLE, "kb_style", "row", kbstyle_o, kbstyle_l,
+     .help = N_("One row: move along the letters, hold the arrow to go faster. Grid: all the keys at once")},
     {N_("OpenSubtitles API key"), IT_TEXT, "os_apikey", "", .help = N_("Free: create an account on opensubtitles.com → Consumers → new API key. Needed for \"Search for subtitles\" in the player")},
     {N_("OpenSubtitles username"), IT_TEXT, "os_user", ""},
     {N_("OpenSubtitles password"), IT_TEXT, "os_pass", ""},
@@ -622,6 +625,8 @@ static const Item sys_items[] = {
      .help = N_("Looks for a new version on GitHub twice a day and reminds you every other day. Off: NotaTV never checks by itself")},
     {N_("Send anonymous usage count"), IT_TOGGLE, "usage_ping", "1", onoff,
      .help = N_("Once a day the box sends only its version number, so we can see how many use NotaTV. No name, account or address")},
+    {N_("Send a problem report"), IT_ACTION, .action = report_open,
+     .help = N_("Tell us what went wrong. You see what is sent first: your text, the version and the last lines of the log, without addresses, codes and logins")},
     {N_("Undo last update"), IT_ACTION, .action = act_rollback, .help = N_("Goes back to the version from before the last update")},
     {N_("Version"), IT_INFO, .info_cmd = "sys version"},
     {N_("Hardware"), IT_INFO, .info_cmd = "sys hw"},

@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.0.33
+
+> **In short:** A new on-screen keyboard, problem reports from the box, and Live TV that follows when you zap.
+> - The keyboard is one row of letters at the top - hold the arrow to go faster (the old grid is a setting)
+> - Send a problem report from Settings: you see what is sent, and addresses, codes and logins are removed first
+> - Live TV: the channel list and the channel banner follow at once when you zap; Tesla has a new, calmer look
+
+<!-- tldr:da
+Kort: Et nyt skærmtastatur, fejlrapporter fra boksen og Live TV, der følger med, når du zapper.
+- Tastaturet er én række bogstaver øverst - hold pilen nede for at gå hurtigere (det gamle gitter er en indstilling)
+- Send en fejlrapport fra Indstillinger: du ser, hvad der sendes, og adresser, koder og logins fjernes først
+- Live TV: kanallisten og kanalbanneret følger med med det samme, når du zapper; Tesla har fået et nyt, roligere udseende
+-->
+
+### System
+
+- **On-screen keyboard:** no window any more - a band at the top with the text field and one row of characters
+  (abc / ABC / 123#). Holding left or right goes faster the longer it is held, the same on every TV and keyboard
+  (some TVs send a held key as new presses; those now count as held too). The keyboard from before is still there:
+  *Settings → Language and subtitles → On-screen keyboard: Grid*.
+- **Problem reports:** *Settings → System → Send a problem report*. Write what went wrong (or nothing), see what is
+  sent, and press Send: the text, the version, the board, the uptime and the last lines of the log. IP and MAC
+  addresses, e-mail addresses, server names, logins and secret values are removed on the box first. You get a
+  report number.
+- **Live TV:** the channel list on the side and the channel banner with its logo did not follow when zapping (the
+  player could not read the new channel's file for up to 2 seconds). Fixed for every app that shows something in
+  the player.
+- **App Store:** a new section, *Experimental apps*, for apps that are not fully tested yet: Channels, Home
+  Assistant, Cameras, Immich and Retro games.
+- **Side menus:** OK did nothing when a menu was opened with no item chosen. Fixed.
+
+### Apps
+
+- **Tesla** 1.0.4: a new, calmer look. Tabs at the top with all your cars (left and right change car), a battery
+  card with the route while driving, a place card where the map is dimmed into the dark design, four tiles
+  (charging, climate, locks and doors, tyres) and one line about the car - all on one screen.
+
 ## 1.0.32
 
 > **In short:** A warning when the power supply is too weak, and fast seeking in DRTV.

@@ -33,12 +33,13 @@ The box only contacts outside services when you use a feature, with one exceptio
 | radio-browser.info and the radio stations' own servers | Radio (station lists, logos, the stream) |
 | api.open-meteo.com, geocoding-api.open-meteo.com | Weather (every 20 minutes; the town search) |
 | api.energidataservice.dk | Electricity price (prices at startup, every 6 hours and at 13:15; grid tariffs every 6 hours) |
+| data.elprisapi.dk | Electricity price, only with a grid company chosen or when Energi Data Service does not answer: at most every 6 hours, to cross-check the grid tariffs or stand in for Energi Data Service. Sends the price area and the grid company (no account, the key is the app's own) |
 | Your TeslaMate's MQTT server (local network) | Tesla |
 | tile.openstreetmap.org | Tesla → Map (off until you turn it on) |
 | api.opensubtitles.com | Subtitle search in the player (the title or TMDB id and your languages; your login when you download) |
 | itunes.apple.com, musicbrainz.org, coverartarchive.org | Cover art for Bluetooth music (artist and album or track; can be turned off) |
 | api.github.com, github.com | Updates, the App Store and its tools (yt-dlp and Node.js for YouTube) |
 | pool.ntp.org | Setting the clock at startup |
-| notatv-stats.notaapp.workers.dev (our own Cloudflare Worker, `server/stats`) | Anonymous usage count: once a day only the version number (e.g. `1.0.27`). No box id, account or settings, and the Worker stores no IP address. Turn it off under *Settings → System → Send anonymous usage count* |
+| notatv-stats.notaapp.workers.dev (our own Cloudflare Worker, `server/stats`) | Anonymous usage count: once a day only the version number (e.g. `1.0.27`). No box id, account or settings, and the Worker stores no IP address. Turn it off under *Settings → System → Send anonymous usage count*. **Problem reports:** only when you choose *Settings → System → Send a problem report* and press Send: your text, the version, the board (e.g. Raspberry Pi 5), the uptime and the last lines of the user interface's log. Before anything leaves the box, IP and MAC addresses, e-mail addresses, server names, the logins and query part of web addresses, secret values (token, key, password ...) and long keys are removed. No settings or box id; the Worker stores no IP address |
 
 **Viewing statistics (*Settings → System → Your viewing*)** are only kept on the box (`/data/notatv/stats.log`, two years): which app you used for how long, and the title and series/channel of what you played. They are never sent anywhere. Signing out of an app or uninstalling it deletes its lines; *Keep viewing statistics* off deletes everything and stops it.

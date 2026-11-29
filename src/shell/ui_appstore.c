@@ -6,7 +6,8 @@
  * When apps have updates, a bar at the top updates them all at once. Before an update, a card shows what is new
  * (the manifest's "changes", see scripts/apps-catalog.py). A check box at the bottom lists apps that need closed
  * software (manifest "nonfree", e.g. a DRM module); they are hidden until it is ticked (cfg store_nonfree), and then
- * listed below it, apart from the other apps. Installed ones are in Installed like any other. */
+ * listed below it, apart from the other apps. Installed ones are in Installed like any other. Apps that are not fully
+ * tested (manifest "experimental") have their own section, Experimental apps, installed or not. */
 #define _GNU_SOURCE /* nftw */
 #include "tv.h"
 #include "vendor/cJSON.h"
@@ -24,6 +25,7 @@
 #define ALL_ID "*all"    /* its id in the layout (never an app id) */
 #define NF_ID "*nonfree" /* the check box for apps with closed software */
 #define NF_H 110.0f
+#define STORE_SUB 40.0f /* the line under the Experimental apps heading */
 
 static bool show_nonfree(void) { return !strcmp(cfg_get("store_nonfree", "0"), "1"); }
 
@@ -34,12 +36,13 @@ typedef struct {
     const CatApp *cat;
     bool installed;
     bool nonfree; /* needs closed software: listed under the check box */
+    bool experimental; /* not fully tested: in the section Experimental apps */
 } StoreItem;
 
 typedef struct { char sel[40]; float sy; bool asked_restart; } Store;
 
 typedef struct { StoreItem it; int row, col; float y; } StoreCell;
-typedef struct { StoreCell c[STORE_MAX + 2]; int n, rows; float hdr_y[2]; int cnt[2], first_row[2]; } StoreLayout;
+typedef struct { StoreCell c[STORE_MAX + 2]; int n, rows; float hdr_y[3]; int cnt[3], first_row[3]; } StoreLayout;
 
 static int item_order(const StoreItem *s) { return s->app ? s->app->order : s->cat->order; }
 static const char *item_name(const StoreItem *s) { return s->app ? T(s->app->name) : s->cat->name; }
@@ -80,7 +83,7 @@ static long app_disk_size(const NotaApp *a) {
 }
 
 /* from the package itself, so the app is in the right place before the catalog has arrived */
-static bool pkg_nonfree(const NotaApp *a) {
+static bool pkg_flag(const NotaApp *a, const char *key) {
     if (!*app_pkg_dir(a)) return false;
     char path[600];
     snprintf(path, sizeof path, "%s/manifest.json", app_pkg_dir(a));
@@ -88,7 +91,7 @@ static bool pkg_nonfree(const NotaApp *a) {
     if (!txt) return false;
     cJSON *m = cJSON_Parse(txt);
     free(txt);
-    bool nf = m && cJSON_IsTrue(cJSON_GetObjectItem(m, "nonfree"));
+    bool nf = m && cJSON_IsTrue(cJSON_GetObjectItem(m, key));
     cJSON_Delete(m);
     return nf;
 }
@@ -103,7 +106,8 @@ static int store_items(StoreItem *out) {
         s->app = a;
         s->cat = appcat_find(a->id);
         s->installed = app_installed(a);
-        s->nonfree = (s->cat && s->cat->nonfree) || pkg_nonfree(a);
+        s->nonfree = (s->cat && s->cat->nonfree) || pkg_flag(a, "nonfree");
+        s->experimental = (s->cat && s->cat->experimental) || pkg_flag(a, "experimental");
     }
     for (int i = 0; i < appcat_count() && n < STORE_MAX; i++) {
         const CatApp *c = appcat_at(i);
@@ -114,6 +118,7 @@ static int store_items(StoreItem *out) {
         s->cat = c;
         s->installed = false;
         s->nonfree = c->nonfree;
+        s->experimental = c->experimental;
     }
     for (int i = 1; i < n; i++) /* by order (insertion sort, stable) */
         for (int j = i; j > 0 && item_order(&out[j - 1]) > item_order(&out[j]); j--) { StoreItem t = out[j]; out[j] = out[j - 1]; out[j - 1] = t; }
@@ -146,14 +151,20 @@ static void store_layout_build(StoreLayout *L) {
         row = 1;
         y = STORE_BAR + 30;
     }
-    for (int sec = 0; sec < 2; sec++) {
+    for (int sec = 0; sec < 3; sec++) {
+        /* 0 Installed, 1 Not installed, 2 Experimental apps (installed or not; only when there are any) */
+        int has = 0;
+        for (int i = 0; i < n; i++) has += items[i].experimental && !items[i].nonfree;
         L->first_row[sec] = row;
         L->hdr_y[sec] = y;
-        y += STORE_HDR;
+        L->cnt[sec] = 0;
+        if (sec == 2 && !has) { L->first_row[sec] = -1; break; }
+        y += STORE_HDR + (sec == 2 ? STORE_SUB : 0);
         int k = 0;
         for (int i = 0; i < n; i++) {
-            if (items[i].installed != (sec == 0)) continue;
             if (items[i].nonfree) continue; /* listed under the check box, installed or not */
+            if (items[i].experimental != (sec == 2)) continue;
+            if (sec < 2 && items[i].installed != (sec == 0)) continue;
             L->c[L->n++] = (StoreCell){items[i], row + k / STORE_COLS, k % STORE_COLS, y + (k / STORE_COLS) * STORE_PITCH};
             k++;
         }
@@ -210,6 +221,7 @@ static void store_update(Screen *s, float dt) {
         snprintf(st->sel, sizeof st->sel, "%s", L.c[i].it.id);
         float t = L.c[i].y - 300;
         if (L.c[i].row == L.first_row[0] || L.c[i].row == L.first_row[1]) t -= STORE_HDR; /* show the section heading */
+        else if (L.c[i].row == L.first_row[2]) t -= STORE_HDR + STORE_SUB;
         st->sy = anim_to(st->sy, t > 0 ? t : 0, dt, 12);
     }
     /* an app was updated while it was running: the new version starts with the user interface */
@@ -266,13 +278,18 @@ static void store_draw(Screen *s) {
     int sel = store_find(&L, st->sel);
     float cw = (UI_W - 192 - (STORE_COLS - 1) * 30) / STORE_COLS, ch = 220, top = 200 - st->sy;
     clip_push(0, 190, UI_W, UI_H - 190);
-    static const char *hdr[2] = {N_("Installed"), N_("Not installed")};
+    static const char *hdr[3] = {N_("Installed"), N_("Not installed"), N_("Experimental apps")};
     static const char *empty[2] = {N_("No apps are installed"), N_("All apps are installed")};
-    for (int sec = 0; sec < 2; sec++) {
+    for (int sec = 0; sec < 3; sec++) {
+        if (sec == 2 && L.first_row[2] < 0) break;
         float hy = top + L.hdr_y[sec];
-        char t[48];
+        char t[80];
         snprintf(t, sizeof t, "%s (%d)", T(hdr[sec]), L.cnt[sec]);
         text_draw(F_BOLD, 34, 96, hy + 8, C_TEXT, AL_LEFT, t);
+        if (sec == 2) {
+            text_draw(F_REG, 24, 96, hy + 58, C_TEXT2, AL_LEFT, T("New apps that are not fully tested yet - they may have bugs"));
+            continue;
+        }
         if (!L.cnt[sec]) {
             const char *e = sec == 1 && appcat_state() == CAT_LOADING ? T("Looking for apps…")
                           : sec == 1 && appcat_state() == CAT_ERROR ? T("The App Store cannot be reached right now") : T(empty[sec]);

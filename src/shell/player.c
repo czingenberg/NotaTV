@@ -53,7 +53,13 @@ static void ipc_cmd(const char *const *args) {
 }
 #define CMD(...) ipc_cmd((const char *const[]){__VA_ARGS__, NULL})
 
-void player_message(const char *msg, const char *arg) { CMD("script-message", msg, arg ? arg : ""); }
+/* the OSD script often reads a file the app has just written (Live TV: /tmp/notatv-chan.json and the channel logos):
+   tvshell writes with umask 077, so mpv as the user media could not read it until the next share 2 s later and kept
+   showing the old channel. Hand the files to the group media first, for every app */
+void player_message(const char *msg, const char *arg) {
+    media_share_tmp();
+    CMD("script-message", msg, arg ? arg : "");
+}
 
 /* remote control during playback (DLNA etc., from rq->tick on the main thread) */
 static const void *cur_state; /* MpvState for the current playback, otherwise NULL */

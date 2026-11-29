@@ -10,6 +10,7 @@
   "fg": [255, 255, 255],
   "order": 82,
   "default": false,
+  "experimental": true,
   "helpers": [
     "retroarch"
   ],

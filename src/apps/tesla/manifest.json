@@ -1,6 +1,6 @@
 {
   "id": "tesla",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "api": 2,
   "name": "Tesla",
   "desc": "Your Tesla on the TV: battery, charging and status from your TeslaMate",
@@ -11,10 +11,11 @@
   "order": 85,
   "default": false,
   "changes": {
-    "summary": "Easier to use without colored keys",
+    "summary": "A new, calmer look",
     "points": [
-      "Search again is a button at the bottom",
-      "The menu is on the left arrow - no Red needed"
+      "Tabs at the top with all your cars - left and right change car",
+      "Battery, place and four tiles on one screen, without scrolling",
+      "The map is dark and sits in the place card"
     ]
   }
 }

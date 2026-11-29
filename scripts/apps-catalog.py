@@ -171,7 +171,7 @@ def main():
             iname = f'{app_id}-{ver}-icon.png'
             with open(os.path.join(dist, iname), 'wb') as f: f.write(raw)
             icon_entry = {'icon_file': iname, 'icon_sha256': hashlib.sha256(raw).hexdigest()}
-        entry = {k: m[k] for k in ('id', 'version', 'name', 'desc', 'icon', 'c1', 'c2', 'fg', 'order', 'default', 'nonfree', 'changes') if k in m}
+        entry = {k: m[k] for k in ('id', 'version', 'name', 'desc', 'icon', 'c1', 'c2', 'fg', 'order', 'default', 'nonfree', 'experimental', 'changes') if k in m}
         ch = m.get('changes') or {}
         assert isinstance(ch, dict) and isinstance(ch.get('summary', ''), str) and isinstance(ch.get('points', []), list), \
             f'{d}: "changes" must be {{"summary": "...", "points": ["...", ...]}}'

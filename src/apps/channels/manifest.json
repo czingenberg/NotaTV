@@ -10,6 +10,7 @@
   "fg": [255, 255, 255],
   "order": 15,
   "default": false,
+  "experimental": true,
   "changes": {
     "summary": "Channels on NotaTV",
     "points": [

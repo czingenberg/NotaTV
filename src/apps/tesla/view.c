@@ -1,6 +1,6 @@
-/* NotaTV app package "tesla" - the car view: cards laid out in four columns (scroll with up/down), and a side
- * menu (Left/Red) to choose the car, what is shown (cfg tesla_f_<name>), and which cars are at the top of the
- * home screen (cfg tesla_home). */
+/* NotaTV app package "tesla" - the car view: a battery card, a place card with a dark map and four tiles, and a side
+ * menu (Left on the first car, or Red) to choose what is shown (cfg tesla_f_<name>), and which cars are at the top
+ * of the home screen (cfg tesla_home). Left/right change car (tabs at the top when there are several). */
 #define _GNU_SOURCE
 #include "tesla.h"
 #include "vendor/cJSON.h"
@@ -217,30 +217,33 @@ static void home_toggle(const TmCar *cars, int n, int id) {
 }
 
 /* ---------- drawing helpers ----------
- * Everything in the cards is sized through Z(): the view picks the largest scale S (1 = designed size) at which all
- * cards fit on one screen (the UI is always 1920x1080; 720p and 4K displays scale the whole picture). */
+ * The view is laid out for the UI's 1920x1080 (720p and 4K displays scale the whole picture): car tabs at the top
+ * (more than one car), a battery card and a place card with a dark map, four tiles (charging, climate, locks and
+ * doors, tyres) and one line about the car at the bottom. Everything fits on one screen. */
 
-static float S = 1;
-#define Z(v) ((v) * S)
-#define LH 44 /* one line in a card */
+#define CARD_R 26
+#define TILE_GAP 24
+#define LEFT (SIDE_W + 48)
+#define RIGHT (UI_W - 96)
+#define LBL C_TEXT3
+static float HERO_H = 340, TILE_H = 310; /* a little taller with one car (no tabs) */
 
-static void card(float x, float y, float w, float h, const char *title) {
-    fill_rrect(x, y, w, h, Z(22), C_SURFACE);
-    text_draw(F_SEMI, Z(21), x + Z(30), y + Z(24), C_TEXT3, AL_LEFT, title);
+static void panel(float x, float y, float w, float h) { fill_rrect(x, y, w, h, CARD_R, C_SURFACE); }
+
+static void heading(float x, float y, const char *t) { text_draw(F_SEMI, 20, x, y, LBL, AL_LEFT, t); }
+
+/* label on the left, value on the right (one line in a tile) */
+static float row(float x, float y, float w, const char *label, const char *val, Color vc) {
+    float vw = fminf(text_width(F_SEMI, 24, val), w * 0.62f);
+    text_draw_clip(F_SEMI, 24, x + w, y, w * 0.62f, vc, AL_RIGHT, val);
+    text_draw_clip(F_REG, 23, x, y + 1, w - vw - 14, C_TEXT2, AL_LEFT, label);
+    return y + 34;
 }
-
-static float line(float x, float y, float w, const char *label, const char *val, Color vc) {
-    float vw = fminf(text_width(F_SEMI, Z(26), val), w * 0.6f);
-    text_draw_clip(F_SEMI, Z(26), x + w - Z(30), y, w * 0.6f, vc, AL_RIGHT, val);
-    text_draw_clip(F_REG, Z(26), x + Z(30), y, w - Z(60) - vw - Z(16), C_TEXT2, AL_LEFT, label);
-    return y + Z(LH);
-}
-
 /* bad: 1 = "yes" is the one to notice (a door open), -1 = "no" is (not locked), 0 = neither */
-static float line_bool(float x, float y, float w, const char *label, const char *v, const char *yes, const char *no, int bad) {
-    if (!tm_has(v)) return line(x, y, w, label, "-", C_TEXT3);
+static float row_bool(float x, float y, float w, const char *label, const char *v, const char *yes, const char *no, int bad) {
+    if (!tm_has(v)) return row(x, y, w, label, "-", C_TEXT3);
     bool t = tm_true(v);
-    return line(x, y, w, label, t ? yes : no, (bad > 0 && t) || (bad < 0 && !t) ? WARN : C_TEXT);
+    return row(x, y, w, label, t ? yes : no, (bad > 0 && t) || (bad < 0 && !t) ? WARN : C_TEXT);
 }
 
 void tm_battery_bar(float x, float y, float w, float h, float pct, float limit, bool charging, float a) {
@@ -250,6 +253,14 @@ void tm_battery_bar(float x, float y, float w, float h, float pct, float limit, 
     Color c = pct <= 10 ? RGB(232, 72, 60) : pct <= 20 ? RGB(238, 170, 50) : charging ? RGB(64, 196, 110) : RGB(225, 228, 235);
     if (pct > 0) fill_rrect(x, y, fmaxf(h, w * pct / 100), h, h / 2, color_alpha(c, a));
     if (limit > 0 && limit < 100) fill_rect(x + w * limit / 100 - 2, y - h / 5, 4, h * 1.4f, color_alpha(C_TEXT2, a));
+}
+
+/* a pill: colored text on a faint background of the same color */
+static float pill(float x, float y, const char *t, Color c, int size) {
+    float w = text_width(F_SEMI, size, t) + size * 1.3f, h = size * 1.75f;
+    fill_rrect(x, y, w, h, h / 2, color_alpha(c, 0.18f));
+    text_draw(F_SEMI, size, x + size * 0.65f, y + size * 0.36f, c, AL_LEFT, t);
+    return w;
 }
 
 /* center_display_state (Tesla's numbers) -> text; NULL = nothing worth showing */
@@ -291,264 +302,67 @@ static bool route_of(const TmCar *c, Route *r) {
     return ok;
 }
 
-/* ---------- what each card shows (also gives its height, in lines) ---------- */
-
 static bool is_charging(const TmCar *c) { return !strcmp(tm_get(c, "state"), "charging"); }
 static bool is_plugged(const TmCar *c) { return tm_true(tm_get(c, "plugged_in")) || is_charging(c); }
-static bool has_request(const TmCar *c) { return tm_feat(TF_CURRENT) && tm_has(tm_get(c, "charge_current_request")); }
 static const char *screen_text(const TmCar *c, bool *special) {
     *special = false;
     return tm_feat(TF_DISPLAY) ? display_text(tm_get(c, "center_display_state"), special) : NULL;
 }
-
-static int charging_lines(const TmCar *c) {
-    int n = 0;
-    if (is_plugged(c)) {
-        n = 3 + is_charging(c) + tm_has(tm_get(c, "charger_actual_current")) + !is_charging(c); /* power, added, voltage (+ ...) */
-    } else n = 1 + tm_has(tm_get(c, "scheduled_charging_start_time")); /* "Not plugged in" */
-    return n + has_request(c) + 1; /* + charge port */
-}
-
-static int where_lines(const TmCar *c) {
-    int n = 0;
-    if (!strcmp(tm_get(c, "state"), "driving")) n += 2;
-    if (tm_feat(TF_DRIVE)) n += tm_has(tm_get(c, "shift_state")) + tm_has(tm_get(c, "heading")) + tm_has(tm_get(c, "elevation"));
-    return n;
-}
-
-static int car_lines(const TmCar *c) {
-    const char *sp = tm_get(c, "spoiler_type"), *hl = tm_get(c, "healthy");
-    return tm_has(tm_get(c, "model")) + tm_has(tm_get(c, "exterior_color")) + tm_has(tm_get(c, "wheel_type")) +
-           (tm_has(sp) && strcmp(sp, "None")) + 2 + tm_true(tm_get(c, "update_available")) + (tm_has(hl) && !tm_true(hl));
-}
-
-static float lines_h(int n) { return 70 + n * LH + 14; } /* title + lines + bottom margin (designed size) */
-
-/* ---------- the cards ---------- */
-
-#define HERO_H 400
-
-static void card_hero(float x, float y, float w, float h, const TmCar *c) {
-    char b1[64], b2[64], b3[160];
-    float pct = atof(tm_get(c, "battery_level")), limit = atof(tm_get(c, "charge_limit_soc"));
-    const char *s = tm_get(c, "state");
-    bool charging = is_charging(c);
-    fill_rrect(x, y, w, h, Z(26), C_SURFACE);
-    text_draw(F_SEMI, Z(21), x + Z(40), y + Z(28), C_TEXT3, AL_LEFT, T("BATTERY"));
-    const char *bl = tm_get(c, "battery_level");
-    float tw = text_draw(F_BOLD, Z(150), x + Z(36), y + Z(54), C_TEXT, AL_LEFT, tm_has(bl) ? tm_num(b1, sizeof b1, bl, 0) : "-");
-    text_draw(F_SEMI, Z(60), x + Z(46) + tw, y + Z(122), C_TEXT2, AL_LEFT, "%");
-    text_draw(F_SEMI, Z(44), x + w - Z(40), y + Z(86), C_TEXT, AL_RIGHT, tm_num_unit(b2, sizeof b2, tm_range(c), 0, "km"));
-    text_draw(F_REG, Z(24), x + w - Z(40), y + Z(144), C_TEXT3, AL_RIGHT, T("range"));
-    if (tm_feat(TF_USABLE)) {
-        const char *u = tm_get(c, "usable_battery_level"), *ir = tm_get(c, "ideal_battery_range_km");
-        b3[0] = 0;
-        if (tm_has(u)) snprintf(b3, sizeof b3, T("Usable %s %%"), tm_num(b1, sizeof b1, u, 0));
-        if (tm_has(ir)) {
-            size_t l = strlen(b3);
-            snprintf(b3 + l, sizeof b3 - l, "%s%s %s", l ? "  ·  " : "", T("ideal"), tm_num_unit(b2, sizeof b2, ir, 0, "km"));
-        }
-        if (b3[0]) text_draw(F_REG, Z(22), x + w - Z(40), y + Z(182), C_TEXT3, AL_RIGHT, b3);
-    }
-    tm_battery_bar(x + Z(40), y + Z(236), w - Z(80), Z(30), pct, limit, charging, 1);
-    if (limit > 0) {
-        snprintf(b3, sizeof b3, T("Charge limit %s %%"), tm_num(b1, sizeof b1, tm_get(c, "charge_limit_soc"), 0));
-        text_draw(F_REG, Z(22), x + w - Z(40), y + Z(280), C_TEXT3, AL_RIGHT, b3);
-    }
-    Color sc = tm_state_color(c);
-    float sy = y + h - Z(78);
-    fill_circle(x + Z(52), sy + Z(19), Z(10), sc);
-    char st[200];
-    if (!strcmp(s, "driving") && tm_has(tm_get(c, "speed")))
-        snprintf(st, sizeof st, "%s · %s", tm_state_text(c), tm_num_unit(b2, sizeof b2, tm_get(c, "speed"), 0, "km/h"));
-    else if (charging && tm_has(tm_get(c, "charger_power")))
-        snprintf(st, sizeof st, "%s · %s", tm_state_text(c), tm_num_unit(b2, sizeof b2, tm_get(c, "charger_power"), 0, "kW"));
-    else snprintf(st, sizeof st, "%s", tm_state_text(c));
-    float sw = text_draw(F_SEMI, Z(32), x + Z(76), sy, sc.r == C_TEXT3.r ? C_TEXT2 : sc, AL_LEFT, st);
-    const char *since = tm_since(b1, sizeof b1, tm_get(c, "since"));
-    float bx = x + Z(92) + sw;
-    if (*since) {
-        snprintf(b3, sizeof b3, T("since %s"), since);
-        bx += text_draw(F_REG, Z(26), bx, sy + Z(5), C_TEXT3, AL_LEFT, b3) + Z(24);
-    }
-    bool special;
-    const char *ds = screen_text(c, &special);
-    if (ds && special) { /* Dog/Camp/Sentry: a small badge */
-        float bw = text_width(F_SEMI, Z(22), ds) + Z(32);
-        if (bx + bw > x + w - Z(30)) bx = x + w - Z(30) - bw;
-        fill_rrect(bx, sy - Z(2), bw, Z(40), Z(20), RGBA(238, 170, 50, 60));
-        text_draw(F_SEMI, Z(22), bx + Z(16), sy + Z(6), RGB(250, 200, 110), AL_LEFT, ds);
-    }
-}
-
-#define ROUTE_H 210
-
-static void card_route(float x, float y, float w, float h, const TmCar *c) {
-    Route r;
-    char b1[48], b2[64], t[200];
-    if (!route_of(c, &r)) return;
-    card(x, y, w, h, T("ON THE WAY"));
-    text_draw_clip(F_BOLD, Z(40), x + Z(30), y + Z(58), w - Z(60), C_TEXT, AL_LEFT, r.dest);
-    float cx = x + Z(30), cy = y + Z(114);
-    if (r.minutes > 0) {
-        time_t eta = time(NULL) + (time_t)(r.minutes * 60);
-        struct tm lt;
-        localtime_r(&eta, &lt);
-        char clk[16];
-        strftime(clk, sizeof clk, "%H:%M", &lt);
-        snprintf(t, sizeof t, T("Arrives %s"), clk);
-        cx += text_draw(F_SEMI, Z(32), cx, cy, RGB(70, 150, 240), AL_LEFT, t) + Z(30);
-        snprintf(t, sizeof t, T("in %s"), minutes_text(b1, sizeof b1, (int)lround(r.minutes)));
-        text_draw(F_REG, Z(28), cx, cy + Z(3), C_TEXT2, AL_LEFT, t);
-    }
-    cx = x + Z(30);
-    cy += Z(48);
-    if (r.km > 0) {
-        snprintf(t, sizeof t, "%s km", numf(b2, sizeof b2, r.km, r.km < 10 ? 1 : 0));
-        cx += text_draw(F_REG, Z(28), cx, cy, C_TEXT2, AL_LEFT, t) + Z(30);
-    }
-    if (r.has_energy) {
-        snprintf(t, sizeof t, T("%s %% at arrival"), numf(b1, sizeof b1, r.energy, 0));
-        cx += text_draw(F_REG, Z(28), cx, cy, r.energy < 15 ? WARN : C_TEXT2, AL_LEFT, t) + Z(30);
-    }
-    if (r.delay >= 1) {
-        snprintf(t, sizeof t, T("+%s traffic"), minutes_text(b1, sizeof b1, (int)lround(r.delay)));
-        text_draw(F_REG, Z(28), cx, cy, WARN, AL_LEFT, t);
-    }
-}
-
-static void card_charging(float x, float y, float w, float h, const TmCar *c) {
-    char b1[48], b2[64];
-    bool charging = is_charging(c);
-    card(x, y, w, h, T("CHARGING"));
-    float ly = y + Z(70);
-    if (is_plugged(c)) {
-        ly = line(x, ly, w, tm_ctx(T("charging|Power")), tm_num_unit(b1, sizeof b1, tm_get(c, "charger_power"), 0, "kW"), C_TEXT);
-        ly = line(x, ly, w, T("Added"), tm_num_unit(b1, sizeof b1, tm_get(c, "charge_energy_added"), 1, "kWh"), C_TEXT);
-        if (charging) ly = line(x, ly, w, T("Full in"), hours_text(b1, sizeof b1, tm_get(c, "time_to_full_charge")), C_TEXT);
-        const char *a = tm_get(c, "charger_actual_current"), *ph = tm_get(c, "charger_phases");
-        if (tm_has(a)) {
-            if (tm_has(ph) && atoi(ph) > 1) snprintf(b2, sizeof b2, "%s A × %d", tm_num(b1, sizeof b1, a, 0), atoi(ph));
-            else snprintf(b2, sizeof b2, "%s A", tm_num(b1, sizeof b1, a, 0));
-            ly = line(x, ly, w, T("Current"), b2, C_TEXT);
-        }
-        ly = line(x, ly, w, T("Voltage"), tm_num_unit(b1, sizeof b1, tm_get(c, "charger_voltage"), 0, "V"), C_TEXT);
-        if (!charging) {
-            text_draw_clip(F_SEMI, Z(26), x + Z(30), ly, w - Z(60), C_TEXT2, AL_LEFT, T("Plugged in, not charging"));
-            ly += Z(LH);
-        }
-    } else {
-        text_draw(F_SEMI, Z(28), x + Z(30), ly, C_TEXT2, AL_LEFT, T("Not plugged in"));
-        ly += Z(LH);
-        const char *sch = tm_get(c, "scheduled_charging_start_time");
-        if (tm_has(sch)) ly = line(x, ly, w, T("Scheduled start"), tm_since(b1, sizeof b1, sch), C_TEXT);
-    }
-    if (has_request(c)) {
-        const char *rq = tm_get(c, "charge_current_request"), *rqm = tm_get(c, "charge_current_request_max");
-        char m[24];
-        if (tm_has(rqm)) snprintf(b2, sizeof b2, "%s / %s A", tm_num(b1, sizeof b1, rq, 0), tm_num(m, sizeof m, rqm, 0));
-        else snprintf(b2, sizeof b2, "%s A", tm_num(b1, sizeof b1, rq, 0));
-        ly = line(x, ly, w, tm_ctx(T("charging|Requested")), b2, C_TEXT);
-    }
-    line_bool(x, ly, w, T("Charge port"), tm_get(c, "charge_port_door_open"), OPEN, T("Closed"), 0);
-}
-
-static void card_climate(float x, float y, float w, float h, const TmCar *c) {
-    char b1[48];
-    card(x, y, w, h, T("CLIMATE"));
-    float ly = y + Z(70);
-    ly = line(x, ly, w, T("Inside"), tm_num_unit(b1, sizeof b1, tm_get(c, "inside_temp"), 1, "°C"), C_TEXT);
-    ly = line(x, ly, w, T("Outside"), tm_num_unit(b1, sizeof b1, tm_get(c, "outside_temp"), 1, "°C"), C_TEXT);
-    const char *on = tm_get(c, "is_climate_on");
-    line(x, ly, w, T("Climate"), tm_true(tm_get(c, "is_preconditioning")) ? T("Preconditioning") : !tm_has(on) ? "-" :
-         tm_true(on) ? T("On") : T("Off"), C_TEXT);
-}
-
 static const char *const tyre_warn[4] = {"tpms_soft_warning_fl", "tpms_soft_warning_fr", "tpms_soft_warning_rl", "tpms_soft_warning_rr"};
 static bool tyre_warning(const TmCar *c) {
     for (int i = 0; i < 4; i++) if (tm_true(tm_get(c, tyre_warn[i]))) return true;
     return false;
 }
 
-static void card_tyres(float x, float y, float w, float h, const TmCar *c) {
-    static const char *const pk[4] = {"tpms_pressure_fl", "tpms_pressure_fr", "tpms_pressure_rl", "tpms_pressure_rr"};
-    static const char *const tl[4] = {N_("Front left"), N_("Front right"), N_("Rear left"), N_("Rear right")};
-    char b1[32];
-    card(x, y, w, h, T("TYRES (BAR)"));
-    for (int i = 0; i < 4; i++) {
-        bool warn = tm_true(tm_get(c, tyre_warn[i]));
-        float tx = x + Z(30) + (i % 2) * (w / 2 - Z(10)), ty = y + Z(58) + (i / 2) * Z(70);
-        text_draw(F_REG, Z(20), tx, ty, warn ? WARN : C_TEXT3, AL_LEFT, T(tl[i]));
-        text_draw(F_SEMI, Z(30), tx, ty + Z(24), warn ? WARN : C_TEXT, AL_LEFT, tm_num(b1, sizeof b1, tm_get(c, pk[i]), 1));
-    }
-    if (tyre_warning(c)) text_draw_clip(F_SEMI, Z(22), x + Z(30), y + Z(204), w - Z(60), WARN, AL_LEFT, T("Tyre pressure warning"));
-}
-
-static void card_security(float x, float y, float w, float h, const TmCar *c) {
-    card(x, y, w, h, T("SECURITY"));
-    float ly = y + Z(70);
-    ly = line_bool(x, ly, w, T("Locked"), tm_get(c, "locked"), T("Yes"), T("No"), -1);
-    ly = line_bool(x, ly, w, T("Sentry mode"), tm_get(c, "sentry_mode"), T("On"), T("Off"), 0);
-    ly = line_bool(x, ly, w, T("Doors"), tm_get(c, "doors_open"), OPEN, T("Closed"), 1);
-    ly = line_bool(x, ly, w, T("Windows"), tm_get(c, "windows_open"), OPEN, T("Closed"), 1);
-    ly = line_bool(x, ly, w, T("Trunk"), tm_get(c, "trunk_open"), OPEN, T("Closed"), 1);
-    ly = line_bool(x, ly, w, T("Frunk"), tm_get(c, "frunk_open"), OPEN, T("Closed"), 1);
-    ly = line_bool(x, ly, w, T("Someone in the car"), tm_get(c, "is_user_present"), T("Yes"), T("No"), 0);
-    bool special;
-    const char *ds = screen_text(c, &special);
-    if (ds) line(x, ly, w, T("Screen"), ds, special ? RGB(250, 200, 110) : C_TEXT);
-}
-
-#define TOPVIEW_H 380
-
-/* the car from above in its own paint: open doors, trunk, frunk, windows and the charge port in orange */
-static void card_topview(float x, float y, float w, float h, const TmCar *c) {
-    card(x, y, w, h, T("THE CAR FROM ABOVE"));
-    Color paint = tm_paint(c), edge = color_mix(paint, RGB(255, 255, 255), 0.25f), glass = RGB(20, 24, 32);
-    float bw = Z(104), bh = Z(226), cx = x + w / 2, top = y + Z(78), bx = cx - bw / 2;
+/* what is open, as "Trunk, Driver's door" ("" = nothing; *known = TeslaMate says anything about doors) */
+static void open_parts(const TmCar *c, char *t, size_t n) {
     bool fl = tm_true(tm_get(c, "driver_front_door_open")), rl = tm_true(tm_get(c, "driver_rear_door_open")),
          fr = tm_true(tm_get(c, "passenger_front_door_open")), rr = tm_true(tm_get(c, "passenger_rear_door_open"));
-    bool trunk = tm_true(tm_get(c, "trunk_open")), frunk = tm_true(tm_get(c, "frunk_open")),
-         win = tm_true(tm_get(c, "windows_open")), port = tm_true(tm_get(c, "charge_port_door_open"));
     bool any_door = tm_true(tm_get(c, "doors_open")) && !(fl || rl || fr || rr); /* older TeslaMate: only "a door" */
-    Color tyre = RGB(14, 14, 16);
-    float ww = Z(14), wh = Z(38);
-    fill_rrect(bx - Z(9), top + Z(34), ww, wh, Z(5), tyre);
-    fill_rrect(bx + bw - Z(5), top + Z(34), ww, wh, Z(5), tyre);
-    fill_rrect(bx - Z(9), top + bh - Z(72), ww, wh, Z(5), tyre);
-    fill_rrect(bx + bw - Z(5), top + bh - Z(72), ww, wh, Z(5), tyre);
-    fill_rrect(bx, top, bw, bh, Z(40), paint);
-    stroke_rrect(bx, top, bw, bh, Z(40), 2, edge);
-    Color gl = win ? color_mix(glass, WARN, 0.45f) : glass;
-    fill_rrect(bx + Z(14), top + Z(60), bw - Z(28), Z(114), Z(19), gl);
-    fill_rect(bx + Z(14), top + Z(110), bw - Z(28), Z(3), color_alpha(paint, 0.9f)); /* the line between the doors */
-    if (frunk) fill_rrect(bx + Z(16), top - Z(24), bw - Z(32), Z(33), Z(9), WARN);
-    if (trunk) fill_rrect(bx + Z(16), top + bh - Z(9), bw - Z(32), Z(33), Z(9), WARN);
-    float dy[2] = {top + Z(66), top + Z(116)};
-    bool left[2] = {fl, rl}, right[2] = {fr, rr};
-    for (int i = 0; i < 2; i++) {
-        if (left[i] || (any_door && i == 0)) fill_rrect(bx - Z(30), dy[i], Z(26), Z(43), Z(5), WARN);
-        if (right[i]) fill_rrect(bx + bw + Z(4), dy[i], Z(26), Z(43), Z(5), WARN);
-    }
-    if (port) fill_circle(bx + Z(5), top + bh - Z(40), Z(7), WARN); /* rear left */
-    char t[200] = "";
-    const char *parts[8];
+    const char *parts[9];
     int np = 0;
     if (fl || any_door) parts[np++] = any_door ? T("A door") : T("Driver's door");
     if (rl) parts[np++] = T("Rear left door");
     if (fr) parts[np++] = T("Passenger door");
     if (rr) parts[np++] = T("Rear right door");
-    if (frunk) parts[np++] = T("Frunk");
-    if (trunk) parts[np++] = T("Trunk");
-    if (win) parts[np++] = T("Windows");
-    if (port) parts[np++] = T("Charge port");
-    for (int i = 0; i < np; i++) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s", i ? ", " : "", parts[i]); }
-    float ty = y + h - Z(44);
-    if (np) {
-        char m[240];
-        snprintf(m, sizeof m, T("Open: %s"), t);
-        text_draw_clip(F_SEMI, Z(22), cx, ty, w - Z(40), WARN, AL_CENTER, m);
-    } else if (tm_has(tm_get(c, "doors_open"))) text_draw(F_REG, Z(22), cx, ty, C_TEXT3, AL_CENTER, T("Everything is closed"));
+    if (tm_true(tm_get(c, "frunk_open"))) parts[np++] = T("Frunk");
+    if (tm_true(tm_get(c, "trunk_open"))) parts[np++] = T("Trunk");
+    if (tm_true(tm_get(c, "windows_open"))) parts[np++] = T("Windows");
+    if (tm_true(tm_get(c, "charge_port_door_open"))) parts[np++] = T("Charge port");
+    t[0] = 0;
+    for (int i = 0; i < np; i++) { size_t l = strlen(t); snprintf(t + l, n - l, "%s%s", i ? ", " : "", parts[i]); }
+}
+
+/* the car from above in its own paint, s = scale (1: 104 x 226): open doors, trunk, frunk, windows and the charge
+   port in orange */
+static void car_top(float cx, float top, float s, const TmCar *c, bool marks) {
+    Color paint = tm_paint(c), edge = color_mix(paint, RGB(255, 255, 255), 0.25f), glass = RGB(20, 24, 32);
+    float bw = 104 * s, bh = 226 * s, bx = cx - bw / 2;
+    bool fl = tm_true(tm_get(c, "driver_front_door_open")), rl = tm_true(tm_get(c, "driver_rear_door_open")),
+         fr = tm_true(tm_get(c, "passenger_front_door_open")), rr = tm_true(tm_get(c, "passenger_rear_door_open"));
+    bool trunk = tm_true(tm_get(c, "trunk_open")), frunk = tm_true(tm_get(c, "frunk_open")),
+         win = tm_true(tm_get(c, "windows_open")), port = tm_true(tm_get(c, "charge_port_door_open"));
+    bool any_door = tm_true(tm_get(c, "doors_open")) && !(fl || rl || fr || rr);
+    if (!marks) fl = rl = fr = rr = trunk = frunk = win = port = any_door = false;
+    Color tyre = RGB(10, 10, 12);
+    float ww = 14 * s, wh = 38 * s;
+    fill_rrect(bx - 9 * s, top + 34 * s, ww, wh, 5 * s, tyre);
+    fill_rrect(bx + bw - 5 * s, top + 34 * s, ww, wh, 5 * s, tyre);
+    fill_rrect(bx - 9 * s, top + bh - 72 * s, ww, wh, 5 * s, tyre);
+    fill_rrect(bx + bw - 5 * s, top + bh - 72 * s, ww, wh, 5 * s, tyre);
+    fill_rrect(bx, top, bw, bh, 40 * s, paint);
+    stroke_rrect(bx, top, bw, bh, 40 * s, 2, edge);
+    fill_rrect(bx + 14 * s, top + 60 * s, bw - 28 * s, 114 * s, 19 * s, win ? color_mix(glass, WARN, 0.45f) : glass);
+    fill_rect(bx + 14 * s, top + 110 * s, bw - 28 * s, 3 * s, color_alpha(paint, 0.9f));
+    if (frunk) fill_rrect(bx + 16 * s, top - 24 * s, bw - 32 * s, 33 * s, 9 * s, WARN);
+    if (trunk) fill_rrect(bx + 16 * s, top + bh - 9 * s, bw - 32 * s, 33 * s, 9 * s, WARN);
+    float dy[2] = {top + 66 * s, top + 116 * s};
+    bool left[2] = {fl, rl}, right[2] = {fr, rr};
+    for (int i = 0; i < 2; i++) {
+        if (left[i] || (any_door && i == 0)) fill_rrect(bx - 30 * s, dy[i], 26 * s, 43 * s, 5 * s, WARN);
+        if (right[i]) fill_rrect(bx + bw + 4 * s, dy[i], 26 * s, 43 * s, 5 * s, WARN);
+    }
+    if (port) fill_circle(bx + 5 * s, top + bh - 40 * s, 7 * s, WARN);
 }
 
 static const char *compass(double deg) {
@@ -558,50 +372,100 @@ static const char *compass(double deg) {
     return tm_ctx(T(d[i]));
 }
 
-static void card_where(float x, float y, float w, float h, const TmCar *c) {
-    char b1[48], b3[160];
-    card(x, y, w, h, T("WHERE"));
-    float ly = y + Z(66);
-    const char *geo = tm_get(c, "geofence");
-    text_draw_clip(F_SEMI, Z(32), x + Z(30), ly, w - Z(60), C_TEXT, AL_LEFT, tm_has(geo) ? geo : T("No saved place"));
-    ly += Z(46);
-    const char *lat = tm_get(c, "latitude"), *lon = tm_get(c, "longitude");
-    if (tm_has(lat) && tm_has(lon)) {
-        snprintf(b3, sizeof b3, "%.5f, %.5f", atof(lat), atof(lon));
-        text_draw(F_REG, Z(22), x + Z(30), ly, C_TEXT3, AL_LEFT, b3);
+/* ---------- the battery card: level, range, charge limit, state, and the route while driving ---------- */
+
+static void card_battery(float x, float y, float w, float h, const TmCar *c) {
+    char b1[64], b2[64], b3[200];
+    panel(x, y, w, h);
+    float pct = atof(tm_get(c, "battery_level")), limit = atof(tm_get(c, "charge_limit_soc"));
+    bool charging = is_charging(c);
+    const char *bl = tm_get(c, "battery_level");
+    float px = x + 40;
+    float tw = text_draw(F_BOLD, 132, px - 4, y + 22, C_TEXT, AL_LEFT, tm_has(bl) ? tm_num(b1, sizeof b1, bl, 0) : "-");
+    text_draw(F_SEMI, 52, px + tw + 8, y + 82, C_TEXT2, AL_LEFT, "%");
+    /* range on the right */
+    text_draw(F_BOLD, 52, x + w - 40, y + 46, C_TEXT, AL_RIGHT, tm_num_unit(b2, sizeof b2, tm_range(c), 0, "km"));
+    /* "range  ·  Usable 63 %  ·  ideal 330 km" under it */
+    snprintf(b3, sizeof b3, "%s", T("range"));
+    if (tm_feat(TF_USABLE)) {
+        const char *u = tm_get(c, "usable_battery_level"), *ir = tm_get(c, "ideal_battery_range_km");
+        size_t l = strlen(b3);
+        if (tm_has(u)) { snprintf(b3 + l, sizeof b3 - l, "  ·  "); l = strlen(b3); snprintf(b3 + l, sizeof b3 - l, T("Usable %s %%"), tm_num(b1, sizeof b1, u, 0)); }
+        l = strlen(b3);
+        if (tm_has(ir)) snprintf(b3 + l, sizeof b3 - l, "  ·  %s %s", T("ideal"), tm_num_unit(b2, sizeof b2, ir, 0, "km"));
     }
-    ly += Z(44);
-    if (!strcmp(tm_get(c, "state"), "driving")) {
-        ly = line(x, ly, w, T("Speed"), tm_num_unit(b1, sizeof b1, tm_get(c, "speed"), 0, "km/h"), C_TEXT);
-        ly = line(x, ly, w, tm_ctx(T("driving|Power")), tm_num_unit(b1, sizeof b1, tm_get(c, "power"), 0, "kW"), C_TEXT);
+    text_draw(F_REG, 22, x + w - 40, y + 112, C_TEXT3, AL_RIGHT, b3);
+    /* the bar with the charge limit */
+    float by = y + 168;
+    tm_battery_bar(px, by, w - 80, 24, pct, limit, charging, 1);
+    if (limit > 0) {
+        snprintf(b3, sizeof b3, T("Charge limit %s %%"), tm_num(b1, sizeof b1, tm_get(c, "charge_limit_soc"), 0));
+        text_draw(F_REG, 21, x + w - 40, by + 36, C_TEXT3, AL_RIGHT, b3);
     }
-    if (tm_feat(TF_DRIVE)) {
-        const char *g = tm_get(c, "shift_state");
-        if (tm_has(g)) ly = line(x, ly, w, T("Gear"), g, C_TEXT);
-        const char *hd = tm_get(c, "heading");
-        if (tm_has(hd)) {
-            snprintf(b3, sizeof b3, "%s (%d°)", compass(atof(hd)), atoi(hd));
-            ly = line(x, ly, w, T("Direction"), b3, C_TEXT);
+    /* the state: a pill, since when, and Dog/Camp/Sentry */
+    float sy = by + 62;
+    Color sc = tm_state_color(c);
+    if (sc.r == C_TEXT3.r && sc.g == C_TEXT3.g) sc = C_TEXT2;
+    char st[200];
+    const char *s = tm_get(c, "state");
+    if (!strcmp(s, "driving") && tm_has(tm_get(c, "speed")))
+        snprintf(st, sizeof st, "%s  ·  %s", tm_state_text(c), tm_num_unit(b2, sizeof b2, tm_get(c, "speed"), 0, "km/h"));
+    else if (charging && tm_has(tm_get(c, "charger_power")))
+        snprintf(st, sizeof st, "%s  ·  %s", tm_state_text(c), tm_num_unit(b2, sizeof b2, tm_get(c, "charger_power"), 0, "kW"));
+    else snprintf(st, sizeof st, "%s", tm_state_text(c));
+    float sx = px + pill(px, sy, st, sc, 26) + 18;
+    const char *since = tm_since(b1, sizeof b1, tm_get(c, "since"));
+    if (*since) {
+        snprintf(b3, sizeof b3, T("since %s"), since);
+        sx += text_draw(F_REG, 24, sx, sy + 10, C_TEXT3, AL_LEFT, b3) + 18;
+    }
+    bool special;
+    const char *ds = screen_text(c, &special);
+    if (ds && special) pill(sx, sy, ds, RGB(250, 190, 90), 22);
+    /* on the way: destination, arrival, distance, battery at arrival, traffic */
+    Route r;
+    if (tm_feat(TF_ROUTE) && route_of(c, &r)) {
+        float ry = sy + 60, rx = px;
+        fill_rect(px, ry - 12, w - 80, 1, RGBA(255, 255, 255, 18));
+        rx += text_draw(F_SEMI, 24, rx, ry, RGB(110, 170, 250), AL_LEFT, T("ON THE WAY")) + 16;
+        rx += text_draw_clip(F_SEMI, 26, rx, ry - 2, (w - 80) * 0.34f, C_TEXT, AL_LEFT, r.dest) + 22;
+        char t[240] = "";
+        if (r.minutes > 0) {
+            time_t eta = time(NULL) + (time_t)(r.minutes * 60);
+            struct tm lt;
+            localtime_r(&eta, &lt);
+            char clk[16];
+            strftime(clk, sizeof clk, "%H:%M", &lt);
+            snprintf(t, sizeof t, T("Arrives %s"), clk);
         }
-        const char *el = tm_get(c, "elevation");
-        if (tm_has(el)) line(x, ly, w, T("Altitude"), tm_num_unit(b1, sizeof b1, el, 0, "m"), C_TEXT);
+        if (r.km > 0) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s km", l ? "  ·  " : "", numf(b2, sizeof b2, r.km, r.km < 10 ? 1 : 0)); }
+        if (r.has_energy) {
+            size_t l = strlen(t);
+            char e[64];
+            snprintf(e, sizeof e, T("%s %% at arrival"), numf(b1, sizeof b1, r.energy, 0));
+            snprintf(t + l, sizeof t - l, "%s%s", l ? "  ·  " : "", e);
+        }
+        if (r.delay >= 1) {
+            size_t l = strlen(t);
+            char e[64];
+            snprintf(e, sizeof e, T("+%s traffic"), minutes_text(b1, sizeof b1, (int)lround(r.delay)));
+            snprintf(t + l, sizeof t - l, "%s%s", l ? "  ·  " : "", e);
+        }
+        text_draw_clip(F_REG, 22, rx, ry + 2, x + w - 40 - rx, C_TEXT2, AL_LEFT, t);
     }
 }
 
-#define MAP_H 320
+/* ---------- the place card: a dark map (when it is on) with the place on top ---------- */
 
-/* OpenStreetMap tiles around the car (zoom 15), only when the feature is on. The tiles keep their size: a smaller
-   card just shows less of the map */
-static void card_map(float x, float y, float w, float h, const TmCar *c) {
-    double lat = atof(tm_get(c, "latitude")), lon = atof(tm_get(c, "longitude"));
-    fill_rrect(x, y, w, h, Z(22), C_SURFACE);
+/* OpenStreetMap's tiles, zoom 15, drawn faint on the dark card: a calm, dark map that suits the view (dark tile
+   services all need an account or a key) */
+static bool map_tiles(float x, float y, float w, float h, double lat, double lon) {
     const int z = 15;
     double n = 1 << z, xt = (lon + 180) / 360 * n, lr = lat * M_PI / 180;
     double yt = (1 - asinh(tan(lr)) / M_PI) / 2 * n;
-    float cx = x + w / 2, cy = y + h / 2;
-    clip_push(x, y, w, h);
-    int tx0 = (int)floor(xt - (w / 2) / 256.0), tx1 = (int)floor(xt + (w / 2) / 256.0);
-    int ty0 = (int)floor(yt - (h / 2) / 256.0), ty1 = (int)floor(yt + (h / 2) / 256.0);
+    float cx = x + w / 2, cy = y + h * 0.42f; /* the car a little above the middle: the text is at the bottom */
+    int tx0 = (int)floor(xt - (cx - x) / 256.0), tx1 = (int)floor(xt + (x + w - cx) / 256.0);
+    int ty0 = (int)floor(yt - (cy - y) / 256.0), ty1 = (int)floor(yt + (y + h - cy) / 256.0);
     bool all = true;
     for (int ty = ty0; ty <= ty1; ty++)
         for (int tx = tx0; tx <= tx1; tx++) {
@@ -609,107 +473,241 @@ static void card_map(float x, float y, float w, float h, const TmCar *c) {
             int wx = ((tx % (int)n) + (int)n) % (int)n;
             char url[128];
             snprintf(url, sizeof url, "https://tile.openstreetmap.org/%d/%d/%d.png", z, wx, ty);
-            float px = cx + (float)((tx - xt) * 256), py = cy + (float)((ty - yt) * 256);
-            all &= img_draw(img_get(url), px, py, 256, 256, 0, 1);
+            all &= img_draw(img_get(url), cx + (float)((tx - xt) * 256), cy + (float)((ty - yt) * 256), 256, 256, 0, 0.32f);
         }
-    if (!all) draw_spinner(x + 40, y + 40, 14, C_TEXT2);
-    fill_circle(cx, cy, 16, RGB(255, 255, 255));
-    fill_circle(cx, cy, 11, RGB(214, 32, 40));
-    fill_rrect(x + w - 236, y + h - 34, 226, 26, 8, RGBA(255, 255, 255, 200));
-    text_draw(F_REG, 16, x + w - 123, y + h - 30, RGB(40, 40, 40), AL_CENTER, "© OpenStreetMap");
-    clip_pop();
+    /* the car: a soft ring and a dot in Tesla red */
+    fill_circle(cx, cy, 30, RGBA(214, 32, 40, 50));
+    fill_circle(cx, cy, 14, RGB(255, 255, 255));
+    fill_circle(cx, cy, 10, RGB(214, 32, 40));
+    return all;
 }
 
-static void card_car(float x, float y, float w, float h, const TmCar *c) {
-    char b1[48], b3[160];
-    card(x, y, w, h, T("THE CAR"));
-    float ly = y + Z(70);
-    const char *model = tm_get(c, "model"), *trim = tm_get(c, "trim_badging");
-    if (tm_has(model)) {
-        if (tm_has(trim)) snprintf(b3, sizeof b3, "Model %s · %s", model, trim);
-        else snprintf(b3, sizeof b3, "Model %s", model);
-        ly = line(x, ly, w, T("Model"), b3, C_TEXT);
+static void card_place(float x, float y, float w, float h, const TmCar *c) {
+    char b1[48], b2[48], t[200];
+    const char *lat = tm_get(c, "latitude"), *lon = tm_get(c, "longitude");
+    bool loc = tm_has(lat) && tm_has(lon), map = loc && tm_feat(TF_MAP);
+    panel(x, y, w, h);
+    if (map) { /* inset in the card, so the card keeps its round corners */
+        float m = 8;
+        clip_push(x + m, y + m, w - 2 * m, h - 2 * m);
+        fill_rect(x + m, y + m, w - 2 * m, h - 2 * m, RGB(12, 14, 19));
+        bool all = map_tiles(x + m, y + m, w - 2 * m, h - 2 * m, atof(lat), atof(lon));
+        fill_vgrad(x + m, y + h * 0.45f, w - 2 * m, h * 0.55f - m, RGBA(22, 24, 30, 0), RGBA(22, 24, 30, 245));
+        if (!all) draw_spinner(x + 40, y + 40, 12, C_TEXT2);
+        clip_pop();
+        text_draw(F_REG, 15, x + w - 22, y + 22, RGBA(255, 255, 255, 150), AL_RIGHT, "© OpenStreetMap");
+    } else {
+        heading(x + 30, y + 26, T("WHERE"));
     }
-    const char *col = tm_get(c, "exterior_color");
-    if (tm_has(col)) { split_words(b3, sizeof b3, col); ly = line(x, ly, w, T("Colour"), b3, C_TEXT); }
-    const char *wh = tm_get(c, "wheel_type");
-    if (tm_has(wh)) { split_words(b3, sizeof b3, wh); ly = line(x, ly, w, T("Wheels"), b3, C_TEXT); }
-    const char *sp = tm_get(c, "spoiler_type");
-    if (tm_has(sp) && strcmp(sp, "None")) { split_words(b3, sizeof b3, sp); ly = line(x, ly, w, T("Spoiler"), b3, C_TEXT); }
-    ly = line(x, ly, w, T("Odometer"), tm_num_unit(b1, sizeof b1, tm_get(c, "odometer"), 0, "km"), C_TEXT);
-    const char *ver = tm_get(c, "version");
-    ly = line(x, ly, w, T("Software"), tm_has(ver) ? ver : "-", C_TEXT);
+    /* the place at the bottom */
+    const char *geo = tm_get(c, "geofence");
+    float ty = map ? y + h - 128 : y + 72; /* without the map: at the top, under the heading */
+    text_draw_clip(F_BOLD, 36, x + 30, ty, w - 60, C_TEXT, AL_LEFT, tm_has(geo) ? geo : loc ? T("No saved place") : T("Unknown place"));
+    ty += 50;
+    t[0] = 0;
+    if (!strcmp(tm_get(c, "state"), "driving")) {
+        snprintf(t, sizeof t, "%s  ·  %s", tm_num_unit(b1, sizeof b1, tm_get(c, "speed"), 0, "km/h"),
+                 tm_num_unit(b2, sizeof b2, tm_get(c, "power"), 0, "kW"));
+    } else if (loc) snprintf(t, sizeof t, "%.5f, %.5f", atof(lat), atof(lon));
+    if (t[0]) text_draw_clip(F_REG, 22, x + 30, ty, w - 60, C_TEXT2, AL_LEFT, t);
+    ty += 34;
+    if (tm_feat(TF_DRIVE)) {
+        t[0] = 0;
+        const char *g = tm_get(c, "shift_state"), *hd = tm_get(c, "heading"), *el = tm_get(c, "elevation");
+        if (tm_has(g)) snprintf(t, sizeof t, "%s %s", T("Gear"), g);
+        if (tm_has(hd)) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s %d°", l ? "  ·  " : "", compass(atof(hd)), atoi(hd)); }
+        if (tm_has(el)) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s", l ? "  ·  " : "", tm_num_unit(b1, sizeof b1, el, 0, "m")); }
+        if (t[0]) text_draw_clip(F_REG, 20, x + 30, ty, w - 60, C_TEXT3, AL_LEFT, t);
+    }
+}
+
+/* ---------- the four tiles ---------- */
+
+/* a tile: heading, a big value with a line under it; returns the y where its rows start */
+static float tile(float x, float y, float w, const char *title, const char *big, Color bc, const char *sub, Color sc) {
+    panel(x, y, w, TILE_H);
+    heading(x + 28, y + 24, title);
+    text_draw_clip(F_BOLD, 40, x + 28, y + 56, w - 56, bc, AL_LEFT, big);
+    if (sub && *sub) text_draw_clip(F_REG, 22, x + 28, y + 108, w - 56, sc, AL_LEFT, sub);
+    return y + 146;
+}
+
+static void tile_charging(float x, float y, float w, const TmCar *c) {
+    char b1[48], b2[64], sub[96];
+    bool charging = is_charging(c), plugged = is_plugged(c);
+    const char *big;
+    Color bc = C_TEXT;
+    sub[0] = 0;
+    if (charging) {
+        big = tm_num_unit(b2, sizeof b2, tm_get(c, "charger_power"), 0, "kW");
+        bc = RGB(64, 196, 110);
+        snprintf(sub, sizeof sub, "%s %s", T("Full in"), hours_text(b1, sizeof b1, tm_get(c, "time_to_full_charge")));
+    } else if (plugged) {
+        big = T("Plugged in");
+        snprintf(sub, sizeof sub, "%s", T("Plugged in, not charging"));
+    } else {
+        big = T("Not plugged in");
+        bc = C_TEXT2;
+        const char *sch = tm_get(c, "scheduled_charging_start_time");
+        if (tm_has(sch)) snprintf(sub, sizeof sub, "%s %s", T("Scheduled start"), tm_since(b1, sizeof b1, sch));
+    }
+    float ix = x + 28, iw = w - 56, ly = tile(x, y, w, T("CHARGING"), big, bc, sub, C_TEXT2);
+    if (plugged) {
+        ly = row(ix, ly, iw, T("Added"), tm_num_unit(b1, sizeof b1, tm_get(c, "charge_energy_added"), 1, "kWh"), C_TEXT);
+        const char *a = tm_get(c, "charger_actual_current"), *ph = tm_get(c, "charger_phases");
+        if (tm_has(a)) {
+            if (tm_has(ph) && atoi(ph) > 1) snprintf(b2, sizeof b2, "%s A × %d", tm_num(b1, sizeof b1, a, 0), atoi(ph));
+            else snprintf(b2, sizeof b2, "%s A", tm_num(b1, sizeof b1, a, 0));
+            ly = row(ix, ly, iw, T("Current"), b2, C_TEXT);
+        }
+        ly = row(ix, ly, iw, T("Voltage"), tm_num_unit(b1, sizeof b1, tm_get(c, "charger_voltage"), 0, "V"), C_TEXT);
+    }
+    if (tm_feat(TF_CURRENT) && tm_has(tm_get(c, "charge_current_request")) && ly < y + TILE_H - 70) {
+        const char *rq = tm_get(c, "charge_current_request"), *rqm = tm_get(c, "charge_current_request_max");
+        char m[24];
+        if (tm_has(rqm)) snprintf(b2, sizeof b2, "%s / %s A", tm_num(b1, sizeof b1, rq, 0), tm_num(m, sizeof m, rqm, 0));
+        else snprintf(b2, sizeof b2, "%s A", tm_num(b1, sizeof b1, rq, 0));
+        ly = row(ix, ly, iw, tm_ctx(T("charging|Requested")), b2, C_TEXT);
+    }
+    if (ly < y + TILE_H - 40) row_bool(ix, ly, iw, T("Charge port"), tm_get(c, "charge_port_door_open"), OPEN, T("Closed"), 0);
+}
+
+static void tile_climate(float x, float y, float w, const TmCar *c) {
+    char b1[48];
+    const char *on = tm_get(c, "is_climate_on");
+    const char *sub = tm_has(tm_get(c, "inside_temp")) ? T("Inside") : "";
+    float ix = x + 28, iw = w - 56;
+    float ly = tile(x, y, w, T("CLIMATE"), tm_num_unit(b1, sizeof b1, tm_get(c, "inside_temp"), 1, "°C"), C_TEXT, sub, C_TEXT2);
+    ly = row(ix, ly, iw, T("Outside"), tm_num_unit(b1, sizeof b1, tm_get(c, "outside_temp"), 1, "°C"), C_TEXT);
+    row(ix, ly, iw, T("Climate"), tm_true(tm_get(c, "is_preconditioning")) ? T("Preconditioning") : !tm_has(on) ? "-" :
+        tm_true(on) ? T("On") : T("Off"), C_TEXT);
+}
+
+static void tile_locks(float x, float y, float w, const TmCar *c) {
+    char open[200], sub[240];
+    open_parts(c, open, sizeof open);
+    const char *lk = tm_get(c, "locked");
+    const char *big = !tm_has(lk) ? "-" : tm_true(lk) ? T("Locked") : T("Unlocked");
+    Color bc = !tm_has(lk) ? C_TEXT3 : tm_true(lk) ? RGB(64, 196, 110) : WARN;
+    if (open[0]) snprintf(sub, sizeof sub, T("Open: %s"), open);
+    else snprintf(sub, sizeof sub, "%s", tm_has(tm_get(c, "doors_open")) ? T("Everything is closed") : "");
+    bool top = tm_feat(TF_TOPVIEW);
+    float dw = top ? 104 : 0; /* room for the car (and its open doors) on the right */
+    panel(x, y, w, TILE_H);
+    heading(x + 28, y + 24, T("LOCKS AND DOORS"));
+    text_draw_clip(F_BOLD, 40, x + 28, y + 56, w - 56 - dw, bc, AL_LEFT, big);
+    text_draw_wrap(F_REG, 22, x + 28, y + 108, w - 56 - dw, 2, 28, open[0] ? WARN : C_TEXT2, sub);
+    float ix = x + 28, iw = w - 56, ly = y + 192;
+    ly = row_bool(ix, ly, iw, T("Sentry mode"), tm_get(c, "sentry_mode"), T("On"), T("Off"), 0);
+    ly = row_bool(ix, ly, iw, T("Someone in the car"), tm_get(c, "is_user_present"), T("Yes"), T("No"), 0);
+    bool special;
+    const char *ds = screen_text(c, &special);
+    if (ds) row(ix, ly, iw, T("Screen"), ds, special ? RGB(250, 190, 90) : C_TEXT);
+    if (top) car_top(x + w - 28 - 34, y + 66, 0.5f, c, true);
+}
+
+static void tile_tyres(float x, float y, float w, const TmCar *c) {
+    static const char *const pk[4] = {"tpms_pressure_fl", "tpms_pressure_fr", "tpms_pressure_rl", "tpms_pressure_rr"};
+    char b1[32];
+    bool warn = tyre_warning(c);
+    bool any = false;
+    for (int i = 0; i < 4; i++) any |= tm_has(tm_get(c, pk[i]));
+    panel(x, y, w, TILE_H);
+    heading(x + 28, y + 24, T("TYRES (BAR)"));
+    text_draw_clip(F_BOLD, 40, x + 28, y + 56, w - 56, warn ? WARN : any ? C_TEXT : C_TEXT3, AL_LEFT,
+                   warn ? T("Check the pressure") : any ? T("Pressure OK") : "-");
+    /* the four pressures around a small car */
+    float cx = x + w / 2, top = y + 128;
+    car_top(cx, top, 0.6f, c, false);
+    for (int i = 0; i < 4; i++) {
+        bool wi = tm_true(tm_get(c, tyre_warn[i]));
+        float tx = i % 2 ? cx + 62 : cx - 62, ty = top + (i / 2 ? 98 : 14);
+        text_draw(F_SEMI, 30, tx, ty, wi ? WARN : C_TEXT, i % 2 ? AL_LEFT : AL_RIGHT, tm_num(b1, sizeof b1, tm_get(c, pk[i]), 1));
+    }
+}
+
+/* one line about the car at the bottom: model, paint, wheels, odometer, software, and an update / a health warning */
+static void car_line(float x, float y, float w, const TmCar *c) {
+    char t[400] = "", b1[48], b3[160];
+    const char *model = tm_get(c, "model"), *trim = tm_get(c, "trim_badging");
+    if (tm_has(model)) snprintf(t, sizeof t, tm_has(trim) ? "Model %s %s" : "Model %s", model, trim);
+    const char *keys[3] = {"exterior_color", "wheel_type", "spoiler_type"};
+    for (int i = 0; i < 3; i++) {
+        const char *v = tm_get(c, keys[i]);
+        if (!tm_has(v) || !strcmp(v, "None")) continue;
+        split_words(b3, sizeof b3, v);
+        size_t l = strlen(t);
+        snprintf(t + l, sizeof t - l, "%s%s", l ? "  ·  " : "", b3);
+    }
+    const char *odo = tm_get(c, "odometer"), *ver = tm_get(c, "version");
+    if (tm_has(odo)) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s", l ? "  ·  " : "", tm_num_unit(b1, sizeof b1, odo, 0, "km")); }
+    if (tm_has(ver)) { size_t l = strlen(t); snprintf(t + l, sizeof t - l, "%s%s %s", l ? "  ·  " : "", T("Software"), ver); }
+    float px = x + w;
+    const char *hl = tm_get(c, "healthy");
+    if (tm_has(hl) && !tm_true(hl)) {
+        float pw = text_width(F_SEMI, 20, T("TeslaMate reports a problem")) + 26;
+        px -= pw;
+        pill(px, y - 6, T("TeslaMate reports a problem"), WARN, 20);
+        px -= 14;
+    }
     if (tm_true(tm_get(c, "update_available"))) {
         const char *uv = tm_get(c, "update_version");
-        ly = line(x, ly, w, T("Update ready"), tm_has(uv) ? uv : T("Yes"), GOOD);
+        snprintf(b3, sizeof b3, "%s %s", T("Update ready"), tm_has(uv) ? uv : "");
+        float pw = text_width(F_SEMI, 20, b3) + 26;
+        px -= pw;
+        pill(px, y - 6, b3, GOOD, 20);
+        px -= 14;
     }
-    const char *hl = tm_get(c, "healthy");
-    if (tm_has(hl) && !tm_true(hl)) line(x, ly, w, T("Health"), T("TeslaMate reports a problem"), WARN);
+    text_draw_clip(F_REG, 22, x, y, px - x - 10, C_TEXT3, AL_LEFT, t);
 }
 
-/* ---------- layout: cards in four columns, each placed where the columns are lowest ---------- */
+/* ---------- the car tabs (more than one car): paint, name, battery and state ---------- */
 
-#define COLS 4
-#define GAP 24
-#define TOP 170
-#define BOTTOM 964
-#define LEFT (SIDE_W + 48)
-#define RIGHT (UI_W - 96)
-#define MIN_SCALE 0.62f /* below this the text gets too small on a TV: scroll instead */
-
-typedef void (*CardFn)(float, float, float, float, const TmCar *);
-typedef struct { CardFn fn; int span; float h; } Card; /* h at the designed size (S = 1) */
-
-static int cards_of(const TmCar *c, Card *out) {
-    int n = 0;
-    Route r;
-    bool special;
-    bool loc = tm_has(tm_get(c, "latitude")) && tm_has(tm_get(c, "longitude"));
-    out[n++] = (Card){card_hero, 2, HERO_H};
-    if (tm_feat(TF_ROUTE) && route_of(c, &r)) out[n++] = (Card){card_route, 2, ROUTE_H};
-    if (tm_feat(TF_CHARGING)) out[n++] = (Card){card_charging, 1, lines_h(charging_lines(c))};
-    if (tm_feat(TF_CLIMATE)) out[n++] = (Card){card_climate, 1, lines_h(3)};
-    if (tm_feat(TF_TYRES)) out[n++] = (Card){card_tyres, 1, tyre_warning(c) ? 250 : 214};
-    if (tm_feat(TF_SECURITY)) out[n++] = (Card){card_security, 1, lines_h(7 + (screen_text(c, &special) != NULL))};
-    if (tm_feat(TF_TOPVIEW)) out[n++] = (Card){card_topview, 1, TOPVIEW_H};
-    if (tm_feat(TF_WHERE)) out[n++] = (Card){card_where, 1, 66 + 46 + 44 + where_lines(c) * LH + 14};
-    if (tm_feat(TF_MAP) && loc) out[n++] = (Card){card_map, 2, MAP_H};
-    if (tm_feat(TF_CAR)) out[n++] = (Card){card_car, 1, lines_h(car_lines(c))};
-    return n;
-}
-
-/* places the cards at scale S; draws them (when draw) and returns the height of the content */
-static float layout(const TmCar *c, float scroll, bool draw) {
-    Card cs[16];
-    int n = cards_of(c, cs);
-    float gap = Z(GAP), cw = (RIGHT - LEFT - (COLS - 1) * gap) / (float)COLS, col[COLS];
-    for (int i = 0; i < COLS; i++) col[i] = TOP;
-    float bottom = TOP;
+static void car_tabs(float x, float y, const TmCar *cars, int n, int sel) {
+    char b1[24], t[120];
     for (int i = 0; i < n; i++) {
-        int best = 0;
-        float by = 1e9f, h = Z(cs[i].h);
-        for (int s = 0; s + cs[i].span <= COLS; s++) {
-            float m = 0;
-            for (int k = s; k < s + cs[i].span; k++) m = fmaxf(m, col[k]);
-            if (m < by - 0.5f) { by = m; best = s; }
-        }
-        float x = LEFT + best * (cw + gap), w = cs[i].span * cw + (cs[i].span - 1) * gap;
-        if (draw && by - scroll + h > 140 && by - scroll < BOTTOM + 20) cs[i].fn(x, by - scroll, w, h, c);
-        for (int k = best; k < best + cs[i].span; k++) col[k] = by + h + gap;
-        bottom = fmaxf(bottom, by + h);
+        const TmCar *c = &cars[i];
+        snprintf(t, sizeof t, "%s %%", tm_num(b1, sizeof b1, tm_get(c, "battery_level"), 0));
+        float nw = text_width(F_SEMI, 26, tm_car_name(c)), bw = text_width(F_REG, 22, t);
+        float w = 22 + 20 + 14 + nw + 16 + bw + 14 + 10 + 22, h = 58;
+        bool on = i == sel;
+        float f = focus_amt(&cars[i], on);
+        fill_rrect(x, y, w, h, h / 2, on ? RGB(240, 242, 246) : RGBA(255, 255, 255, (uint8_t)(18 + 10 * f)));
+        Color paint = tm_paint(c);
+        fill_circle(x + 22 + 10, y + h / 2, 10, paint);
+        stroke_rrect(x + 22, y + h / 2 - 10, 20, 20, 10, 1.5f, on ? RGBA(0, 0, 0, 60) : RGBA(255, 255, 255, 80));
+        float tx = x + 22 + 20 + 14;
+        text_draw(F_SEMI, 26, tx, y + 14, on ? RGB(16, 16, 20) : C_TEXT, AL_LEFT, tm_car_name(c));
+        tx += nw + 16;
+        text_draw(F_REG, 22, tx, y + 18, on ? RGB(70, 72, 80) : C_TEXT2, AL_LEFT, t);
+        tx += bw + 14;
+        fill_circle(tx + 5, y + h / 2, 5, tm_state_color(c));
+        x += w + 14;
     }
-    return bottom - TOP;
 }
 
-/* the largest scale at which everything fits (or MIN_SCALE, and then the view scrolls) */
-static float fit_scale(const TmCar *c) {
-    float best = MIN_SCALE;
-    for (float s = 1.0f; s >= MIN_SCALE; s -= 0.02f) {
-        S = s;
-        if (layout(c, 0, false) <= BOTTOM - TOP) { best = s; break; }
+/* the whole car view from y; returns the bottom */
+static float layout_draw(const TmCar *c, float y) {
+    float W = RIGHT - LEFT;
+    bool place = tm_feat(TF_WHERE) || tm_feat(TF_MAP);
+    float pw = place ? 560 : 0, bw = W - pw - (place ? TILE_GAP : 0);
+    card_battery(LEFT, y, bw, HERO_H, c);
+    if (place) card_place(LEFT + bw + TILE_GAP, y, pw, HERO_H, c);
+    y += HERO_H + TILE_GAP;
+    typedef void (*TileFn)(float, float, float, const TmCar *);
+    TileFn tiles[4];
+    int nt = 0;
+    if (tm_feat(TF_CHARGING)) tiles[nt++] = tile_charging;
+    if (tm_feat(TF_CLIMATE)) tiles[nt++] = tile_climate;
+    if (tm_feat(TF_SECURITY) || tm_feat(TF_TOPVIEW)) tiles[nt++] = tile_locks;
+    if (tm_feat(TF_TYRES)) tiles[nt++] = tile_tyres;
+    if (nt) {
+        float tw = (W - (nt - 1) * TILE_GAP) / nt;
+        for (int i = 0; i < nt; i++) tiles[i](LEFT + i * (tw + TILE_GAP), y, tw, c);
+        y += TILE_H + TILE_GAP;
     }
-    S = best;
-    return best;
+    if (tm_feat(TF_CAR)) { car_line(LEFT + 4, y + 6, W - 8, c); y += 40; }
+    return y;
 }
 
 /* ---------- the side menu ---------- */
@@ -721,13 +719,8 @@ static TmCar vbuf[TM_MAX_CARS]; /* the screen's copy (main thread only) */
 static void side_build(TView *v, const TmCar *cars, int n) {
     side_clear(&v->side);
     v->side.active = -1;
-    if (v->page == P_MAIN) {
-        for (int i = 0; i < n; i++) {
-            int k = side_add(&v->side, tm_car_name(&cars[i]), ICON_POWER, false);
-            if (i == v->car) v->side.active = k;
-        }
-        if (!n) side_add(&v->side, "Tesla", ICON_POWER, false);
-        v->it_feats = side_add(&v->side, T("What is shown"), ICON_GEAR, true);
+    if (v->page == P_MAIN) { /* the car is chosen with the tabs (left/right), not here */
+        v->it_feats = side_add(&v->side, T("What is shown"), ICON_GEAR, false);
         v->it_home = side_add(&v->side, T("On the home screen"), ICON_TV, false);
         v->it_server = side_add(&v->side, T("Change server"), ICON_SEARCH, false);
     } else if (v->page == P_FEATS) {
@@ -786,15 +779,13 @@ void view_draw(TView *v) {
     draw_topbar(NULL);
     draw_status(st, n > 0);
     if (c) {
-        fit_scale(c);
-        v->content_h = layout(c, 0, false);
-        if (v->content_h <= BOTTOM - TOP) v->scroll = v->scroll_to = 0;
-        clip_push(0, 150, UI_W, BOTTOM + 10 - 150);
-        layout(c, v->scroll, true);
-        clip_pop();
-        float hx = LEFT;
-        if (v->content_h > BOTTOM - TOP) { draw_hint(hx, 990, "▲ ▼", T("Scroll")); hx += 230; }
-        draw_hint(hx, 990, "◀", T("Menu: car, what is shown, home screen"));
+        float y = 172;
+        HERO_H = 372;
+        TILE_H = 340;
+        if (n > 1) { car_tabs(LEFT, 160, vbuf, n, v->car); y = 244; HERO_H = 340; TILE_H = 310; }
+        layout_draw(c, y);
+        if (n > 1) draw_hint(LEFT, 1004, "◀ ▶", T("Change car - left on the first car opens the menu"));
+        else draw_hint(LEFT, 1004, "◀", T("Menu: car, what is shown, home screen"));
     } else {
         if (st == TM_AUTH)
             draw_empty(T("Login refused"), T("The MQTT server did not accept the username or password. Press left to open the menu and choose the server again."));
@@ -803,17 +794,11 @@ void view_draw(TView *v) {
         else if (st == TM_LIVE && app_time() - v->opened > 5)
             draw_empty(T("No data from TeslaMate"), T("Connected, but TeslaMate has sent nothing yet. Check that MQTT is turned on in TeslaMate (it is by default)."));
         else draw_spinner(UI_W / 2, 480, 30, C_TEXT2);
-        draw_hint(LEFT, 990, "◀", T("Menu"));
+        draw_hint(LEFT, 1004, "◀", T("Menu"));
     }
-    if (!c) v->content_h = 0;
     side_draw(&v->side);
 }
 
-static void clamp_scroll(TView *v) {
-    float max = v->content_h - (BOTTOM - TOP);
-    if (v->scroll_to > max) v->scroll_to = max;
-    if (v->scroll_to < 0) v->scroll_to = 0;
-}
 
 /* returns VIEW_SERVER when the user wants another server, VIEW_CLOSE on Back, else 0 */
 int view_input(TView *v, const InputEvent *ev) {
@@ -830,7 +815,6 @@ int view_input(TView *v, const InputEvent *ev) {
                 v->side.open = true;
                 v->side.sel = 1;
             } else if (act == v->it_server) return VIEW_SERVER;
-            else if (act < n) { v->car = act; v->scroll_to = 0; }
         } else {
             side_build(v, vbuf, n);
             v->side.open = true; /* stays open: turn several on or off */
@@ -842,12 +826,18 @@ int view_input(TView *v, const InputEvent *ev) {
         return 0;
     }
     switch (ev->a) {
-    case A_UP: v->scroll_to -= 260; clamp_scroll(v); return 0;
-    case A_DOWN: v->scroll_to += 260; clamp_scroll(v); return 0;
-    case A_LEFT: case A_MENU:
+    case A_RIGHT: /* the next car (the tabs at the top) */
+        if (n > 1 && v->car < n - 1) v->car++;
+        return 0;
+    case A_LEFT:
+        if (n > 1 && v->car > 0) { v->car--; return 0; }
+        /* left on the first car opens the menu */
+        __attribute__((fallthrough));
+    case A_MENU:
         v->page = P_MAIN;
         side_build(v, vbuf, n);
         side_open(&v->side);
+        if (v->side.sel < 0) v->side.sel = 0; /* older NotaTV: side_open could pick item -1 */
         return 0;
     case A_BACK: return VIEW_CLOSE;
     case A_HOME: return -1;

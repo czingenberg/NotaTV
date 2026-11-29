@@ -87,6 +87,7 @@ jobs:
           TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
           TV2_CLIENT_ID: ${{ secrets.TV2_CLIENT_ID }}
           DRTV_CLIENT_ID: ${{ secrets.DRTV_CLIENT_ID }}
+          ELPRISAPI_KEY: ${{ secrets.ELPRISAPI_KEY }}
         run: |
           mkdir -p "$TREE/secrets"
           if [ -n "$TWITCH_CLIENT_ID" ]; then printf '%s\n' "$TWITCH_CLIENT_ID" > "$TREE/secrets/twitch-client-id"
@@ -95,6 +96,8 @@ jobs:
           else echo "::warning::The TV2_CLIENT_ID secret is not set - TV 2 Play login will not work"; fi
           if [ -n "$DRTV_CLIENT_ID" ]; then printf '%s\n' "$DRTV_CLIENT_ID" > "$TREE/secrets/drtv-client-id"
           else echo "::warning::The DRTV_CLIENT_ID secret is not set - DRTV works without an account only"; fi
+          if [ -n "$ELPRISAPI_KEY" ]; then printf '%s\n' "$ELPRISAPI_KEY" > "$TREE/secrets/elprisapi-key"
+          else echo "::warning::The ELPRISAPI_KEY secret is not set - Electricity price uses Energi Data Service only"; fi
 
       - name: Restore dl/ and .ccache/ (GitHub's runner only)
         if: env.ON == 'github'

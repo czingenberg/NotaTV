@@ -47,6 +47,19 @@ td.n { text-align: right; width: 70px; }
 .share { height: 8px; border-radius: 4px; background: var(--c1); min-width: 2px; }
 .empty { color: var(--muted); padding: 30px 0; text-align: center; }
 .note { color: var(--muted); font-size: 12px; margin-top: 18px; }
+#reports tr.r { cursor: pointer; }
+#reports tr.r:hover td { background: color-mix(in srgb, var(--line) 40%, transparent); }
+.st { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+.st.new { background: color-mix(in srgb, var(--c2) 22%, transparent); color: var(--c2); }
+.st.done { background: color-mix(in srgb, var(--c3) 22%, transparent); color: var(--c3); }
+#rep { margin-top: 14px; }
+#rep h3 { font-size: 15px; margin: 0 0 6px; }
+#rep .meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+#rep .desc { white-space: pre-wrap; margin: 0 0 12px; }
+#rep pre { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; max-height: 520px;
+  overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all; }
+#rep button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; }
 </style>
 </head>
 <body>
@@ -77,6 +90,12 @@ td.n { text-align: right; width: 70px; }
   <section class="card">
     <h2 id="vt-h">Versioner i går</h2>
     <div id="versions"></div>
+  </section>
+
+  <section class="card">
+    <h2 id="rep-h">Fejlrapporter</h2>
+    <div id="reports"></div>
+    <div id="rep" hidden></div>
   </section>
 
   <p class="note">Hver boks sender én gang i døgnet kun sit versionsnummer. Der gemmes ingen IP-adresse eller boks-id, så tallene er et skøn over aktive bokse. Dage følger UTC.</p>
@@ -204,7 +223,60 @@ function drawVersions(m, title) {
     "</tbody></table>";
 }
 
+// ---- problem reports: everything from the box is shown as text, never as HTML ----
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const when = ts => new Date(ts).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const upText = s => s >= 86400 ? Math.floor(s / 86400) + " d " + Math.floor(s % 86400 / 3600) + " t" : Math.floor(s / 3600) + " t " + Math.floor(s % 3600 / 60) + " min";
+const stText = s => s === "done" ? "Løst" : "Ny";
+
+async function loadReports() {
+  const r = await fetch("/api/reports", { credentials: "same-origin" });
+  const box = $("reports");
+  box.replaceChildren();
+  if (!r.ok) { box.append(el("div", "empty", "Kunne ikke hente rapporter (" + r.status + ")")); return; }
+  const { reports } = await r.json();
+  const open = reports.filter(x => x.status !== "done").length;
+  $("rep-h").textContent = "Fejlrapporter" + (reports.length ? ` (${open} nye af ${reports.length})` : "");
+  if (!reports.length) { box.append(el("div", "empty", "Ingen fejlrapporter endnu")); return; }
+  const t = el("table"), head = el("tr");
+  ["Nr.", "Tid", "Version", "Boks", "Beskrivelse", "Status"].forEach(h => head.append(el("th", null, h)));
+  t.append(el("thead")); t.tHead.append(head);
+  const body = el("tbody");
+  for (const x of reports) {
+    const tr = el("tr", "r");
+    tr.append(el("td", null, "#" + x.id), el("td", null, when(x.ts)), el("td", null, x.version), el("td", null, x.model),
+              el("td", null, x.descr || "-"));
+    const st = el("td"); st.append(el("span", "st " + (x.status === "done" ? "done" : "new"), stText(x.status))); tr.append(st);
+    tr.onclick = () => showReport(x.id);
+    body.append(tr);
+  }
+  t.append(body);
+  box.append(t);
+}
+
+async function showReport(id) {
+  const r = await fetch("/api/reports/" + id, { credentials: "same-origin" });
+  const d = $("rep");
+  d.replaceChildren();
+  d.hidden = false;
+  if (!r.ok) { d.append(el("div", "empty", "Kunne ikke hente rapport #" + id)); return; }
+  const x = await r.json();
+  d.append(el("h3", null, "Rapport #" + x.id));
+  d.append(el("div", "meta", `${when(x.ts)}  ·  NotaTV ${x.version}  ·  ${x.model || "ukendt boks"}  ·  oppe i ${upText(x.uptime)}`));
+  d.append(el("p", "desc", x.descr || "(ingen beskrivelse)"));
+  const b = el("button", null, x.status === "done" ? "Åbn igen" : "Markér som løst");
+  b.onclick = async () => {
+    await fetch(`/api/reports/${x.id}/status`, { method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "x-notatv": "1" }, body: JSON.stringify({ status: x.status === "done" ? "new" : "done" }) });
+    await loadReports(); showReport(x.id);
+  };
+  d.append(b);
+  d.append(el("pre", null, x.log || "(ingen log)"));
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 load();
+loadReports();
 </script>
 </body>
 </html>

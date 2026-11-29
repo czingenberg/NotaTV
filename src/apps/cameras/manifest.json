@@ -10,6 +10,7 @@
   "fg": [255, 255, 255],
   "order": 87,
   "default": false,
+  "experimental": true,
   "changes": {
     "summary": "Cameras on NotaTV",
     "points": [

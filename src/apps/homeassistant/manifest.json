@@ -10,6 +10,7 @@
   "fg": [255, 255, 255],
   "order": 86,
   "default": false,
+  "experimental": true,
   "changes": {
     "summary": "Home Assistant on NotaTV",
     "points": [

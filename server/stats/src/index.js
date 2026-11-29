@@ -1,8 +1,11 @@
 // NotaTV anonymous usage stats (STATUS 121).
 //
 // POST /ping        body {"v":"1.0.26"}  -> counts one ping for (today, version)
+// POST /report      body {"v","model","up","desc","log"} -> a problem report (STATUS 123), answers {"id":N}
 // GET  /            dashboard (HTTP Basic auth, password = secret DASH_KEY)
 // GET  /api/stats   JSON for the dashboard (same auth)
+// GET  /api/reports, GET /api/reports/<id>, POST /api/reports/<id>/status {"status":"done"|"new"} (same auth;
+//                   the POST also needs the header X-NotaTV: 1, so another site cannot send it with the saved login)
 //
 // Nothing about the box is stored: no IP, no id. The IP is only held in
 // memory for a few pings per isolate as a light flood guard.
@@ -11,7 +14,11 @@ import DASHBOARD from "./dashboard.html";
 
 const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,4}(-[a-z0-9]{1,12})?$/;
 const PER_IP_PER_DAY = 5;
+const REPORTS_PER_IP_PER_DAY = 3;
+const REPORTS_PER_DAY = 300; // all boxes together: protects the database
+const REPORT_MAX = 72000;    // bytes in the request
 const seen = new Map(); // "day|ip" -> count, lives only as long as the isolate
+const seenReports = new Map();
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -44,6 +51,34 @@ async function ping(req, env) {
     .bind(today(), v)
     .run();
   return new Response(null, { status: 204 });
+}
+
+async function report(req, env) {
+  const len = Number(req.headers.get("content-length") || 0);
+  if (!len || len > REPORT_MAX) return new Response("too large", { status: 413 });
+  let j;
+  try {
+    j = JSON.parse(await req.text());
+  } catch {
+    return new Response("bad json", { status: 400 });
+  }
+  const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+  const v = j && j.v;
+  if (typeof v !== "string" || !VERSION_RE.test(v)) return new Response("bad version", { status: 400 });
+  const day = today(), ip = req.headers.get("cf-connecting-ip") || "?";
+  if (seenReports.size > 5000) seenReports.clear();
+  const k = day + "|" + ip, n = (seenReports.get(k) || 0) + 1;
+  seenReports.set(k, n);
+  if (n > REPORTS_PER_IP_PER_DAY) return new Response("too many", { status: 429 });
+  const { c } = await env.DB.prepare("SELECT COUNT(*) AS c FROM reports WHERE ts >= ?1").bind(day).first();
+  if (c >= REPORTS_PER_DAY) return new Response("too many", { status: 429 });
+  const up = Number.isFinite(j.up) ? Math.max(0, Math.min(1e9, Math.floor(j.up))) : 0;
+  const res = await env.DB.prepare(
+    "INSERT INTO reports (ts, version, model, uptime, descr, log) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+  )
+    .bind(new Date().toISOString(), v, str(j.model, 60), up, str(j.desc, 2000), str(j.log, 64000))
+    .run();
+  return Response.json({ id: res.meta.last_row_id });
 }
 
 async function sha(s) {
@@ -93,6 +128,35 @@ export default {
     if (url.pathname === "/ping") {
       if (req.method !== "POST") return new Response(null, { status: 405 });
       return ping(req, env);
+    }
+
+    if (url.pathname === "/report") {
+      if (req.method !== "POST") return new Response(null, { status: 405 });
+      return report(req, env);
+    }
+
+    const rm = url.pathname.match(/^\/api\/reports(?:\/(\d{1,9})(\/status)?)?$/);
+    if (rm) {
+      if (!(await authorized(req, env)))
+        return new Response("Login kræves", { status: 401, headers: { "www-authenticate": 'Basic realm="NotaTV stats"' } });
+      if (!rm[1]) {
+        const { results } = await env.DB.prepare(
+          "SELECT id, ts, version, model, uptime, substr(descr, 1, 200) AS descr, status FROM reports ORDER BY id DESC LIMIT 200"
+        ).all();
+        return Response.json({ reports: results }, { headers: security });
+      }
+      const id = Number(rm[1]);
+      if (rm[2]) {
+        if (req.method !== "POST" || req.headers.get("x-notatv") !== "1") return new Response(null, { status: 403 });
+        let st;
+        try { st = (await req.json()).status; } catch { st = ""; }
+        if (st !== "done" && st !== "new") return new Response("bad status", { status: 400 });
+        await env.DB.prepare("UPDATE reports SET status = ?1 WHERE id = ?2").bind(st, id).run();
+        return new Response(null, { status: 204 });
+      }
+      const row = await env.DB.prepare("SELECT * FROM reports WHERE id = ?1").bind(id).first();
+      if (!row) return new Response("not found", { status: 404 });
+      return Response.json(row, { headers: security });
     }
 
     if (url.pathname === "/" || url.pathname === "/api/stats") {

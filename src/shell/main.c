@@ -826,10 +826,11 @@ static const struct { const char *n; Action a; bool inbox; } named_keys[] = {
     /* color keys: the same meaning as the remote (input.c) */
     {"red", A_MENU, false}, {"green", A_INFO, false}, {"blue", A_SEARCH, false}, {"power", A_POWER, false},
     {"bs", A_BACKSPACE, false}, {"pp", A_PLAYPAUSE, false}};
-static void push_named_key(const char *name, bool inbox) {
+static void push_named_key_ex(const char *name, bool inbox, bool repeat) {
     for (size_t i = 0; i < sizeof named_keys / sizeof named_keys[0]; i++)
-        if ((named_keys[i].inbox || !inbox) && !strcmp(name, named_keys[i].n)) input_push(named_keys[i].a, 0, false);
+        if ((named_keys[i].inbox || !inbox) && !strcmp(name, named_keys[i].n)) input_push(named_keys[i].a, 0, repeat);
 }
+static void push_named_key(const char *name, bool inbox) { push_named_key_ex(name, inbox, false); }
 static char inbox_shot[256]; /* screenshot requested via the inbox (_shot) - for debugging */
 
 static void inbox_check(void) {
@@ -956,6 +957,18 @@ static void script_step(void) {
         for (char *p = cmd + 2; *p; p++) input_push(A_CHAR, (unsigned char)*p, false);
     } else if (cmd[0] == 'k' && cmd[1] == ':') {
         push_named_key(cmd + 2, false);
+    } else if (cmd[0] == 'r' && cmd[1] == ':') { /* r:right = a repeat of a held key */
+        push_named_key_ex(cmd + 2, false, true);
+    } else if (!strcmp(cmd, "o:keyboard")) { /* the on-screen keyboard on its own (o:keyboard-pw: as a password) */
+        keyboard_open("Test", "", false, NULL, NULL);
+    } else if (!strcmp(cmd, "o:keyboard-pw")) {
+        keyboard_open("Test", "", true, NULL, NULL);    } else if (!strcmp(cmd, "o:appstore")) {
+        app_push(appstore_screen());    } else if (!strcmp(cmd, "o:report")) {
+        report_open();
+    } else if (!strncmp(cmd, "o:app:", 6)) { /* o:app:<id> opens an app directly */
+        const NotaApp *a = app_find(cmd + 6);
+        Screen *sc = a && a->open ? a->open() : NULL;
+        if (sc) app_push(sc);
     }
     /* s:file is taken in the render loop */
 }
@@ -1191,6 +1204,7 @@ static void splash_stop(void) {
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
+    if (getenv("TVSHELL_REPORT_SCRUB")) { report_scrub_test(getenv("TVSHELL_REPORT_SCRUB")); return 0; } /* test of report.c */
     /* TZ and NOTATV_LANG exist before any thread starts: changing them later (time zone in Settings) then only
        swaps the string, and environ is never moved while another thread reads it (localtime, getenv) */
     if (!getenv("TZ")) setenv("TZ", "UTC0", 1);

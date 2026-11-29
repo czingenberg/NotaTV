@@ -7,28 +7,47 @@
 
 static void overlay_dim(float a) { fill_rect(0, 0, UI_W, UI_H, RGBA(0, 0, 0, (uint8_t)(170 * a))); }
 
-/* ================= On-screen keyboard ================= */
+/* ================= On-screen keyboard =================
+   Like Apple TV: no window - a band at the top of the screen with the title, the text field and ONE row of
+   characters you move along with left/right. Holding left/right speeds up the longer it is held (by time, not by
+   the number of repeats, so CEC remotes and USB keyboards move equally fast). Below the row: the character sets
+   (abc / ABC / 123), Space, Delete, Clear and Done. */
 typedef struct {
     char title[128];
     char text[1024];
-    bool password, shift, show_pw;
+    bool password, show_pw;
     bool typed; /* typed with a physical keyboard: Enter = Done */
     bool nav;   /* the on-screen keys were moved over with the arrows since then: Enter presses the key in focus */
-    int row, col;
+    int set;    /* KB_SET_* */
+    int row;    /* 0 = the characters, 1 = the buttons */
+    int col[2]; /* focus in each row (remembered when going up/down, like Apple TV) */
+    /* holding left/right */
+    int hold_dir;
+    double hold_t0, last_move; /* last_move: the last left/right (some TVs send a held key as new presses) */
+    int hold_moved, hold_base;
+    char fkey[96]; /* stable addresses for focus_amt: [0..79] characters, [80..] buttons */
+    bool grid;       /* the grid keyboard (cfg kb_style=grid) */
+    bool shift;      /* grid: capitals */
+    int grow, gcol;  /* grid: focus */
     KbDone cb;
     void *ud;
 } Kb;
 
-/* the Danish keyboard has æøå; the English one has ' and ( ) in those places */
-static const char *kb_rows_lo_da[] = {"1234567890", "qwertyuiopå", "asdfghjklæø", "zxcvbnm-_.@", ":/?&=#%+~!,"};
-static const char *kb_rows_hi_da[] = {"1234567890", "QWERTYUIOPÅ", "ASDFGHJKLÆØ", "ZXCVBNM-_.@", ":/?&=#%+~!,"};
-static const char *kb_rows_lo_en[] = {"1234567890", "qwertyuiop'", "asdfghjkl()", "zxcvbnm-_.@", ":/?&=#%+~!,"};
-static const char *kb_rows_hi_en[] = {"1234567890", "QWERTYUIOP\"", "ASDFGHJKL[]", "ZXCVBNM-_.@", ":/?&=#%+~!,"};
-#define kb_da kb_layout_da()
-#define kb_rows_lo (kb_da ? kb_rows_lo_da : kb_rows_lo_en)
-#define kb_rows_hi (kb_da ? kb_rows_hi_da : kb_rows_hi_en)
-#define KB_ROWS 5
-#define KB_SPECIAL 5 /* last row: shift, space, delete, clear, ok */
+enum { KB_SET_LO, KB_SET_HI, KB_SET_SYM, KB_SETS };
+/* the Danish row has æøå; - _ . @ are on the letter rows too, so an e-mail address can be typed without switching */
+static const char *kb_set_da[KB_SETS] = {"abcdefghijklmnopqrstuvwxyzæøå-_.@", "ABCDEFGHIJKLMNOPQRSTUVWXYZÆØÅ-_.@",
+                                         "1234567890.@-_/:?&=#%+~!,;'\"()[]{}<>*$|\\^`"};
+static const char *kb_set_en[KB_SETS] = {"abcdefghijklmnopqrstuvwxyz-_.@", "ABCDEFGHIJKLMNOPQRSTUVWXYZ-_.@",
+                                         "1234567890.@-_/:?&=#%+~!,;'\"()[]{}<>*$|\\^`"};
+enum { KB_B_LO, KB_B_HI, KB_B_SYM, KB_B_SPACE, KB_B_DEL, KB_B_CLEAR, KB_B_DONE, KB_BUTTONS };
+#define KB_CELL 50.0f
+#define KB_M 120.0f /* side margin */
+/* speed while holding: starts at KB_V0 characters/s, grows by KB_ACC per second up to KB_VMAX
+   (a to å: about 1 s) */
+#define KB_V0 10.0
+#define KB_ACC 30.0
+#define KB_VMAX 45.0
+#define KB_HOLD_DELAY 0.6 /* s of holding before it speeds up */
 static Screen *kb_screen;
 
 static int utf8_len(const char *s) {
@@ -51,6 +70,9 @@ static const char *utf8_at(const char *s, int idx, int *bytes) {
     return NULL;
 }
 
+static const char *kb_chars(const Kb *k) { return (kb_layout_da() ? kb_set_da : kb_set_en)[k->set]; }
+static int kb_row_len(const Kb *k, int r) { return r == 0 ? utf8_len(kb_chars(k)) : KB_BUTTONS; }
+
 static void kb_append(Kb *k, const char *s) {
     size_t a = strlen(k->text), b = strlen(s);
     if (a + b < sizeof k->text - 1) memcpy(k->text + a, s, b + 1);
@@ -63,6 +85,16 @@ static void kb_backspace(Kb *k) {
         if (((unsigned char)k->text[n] & 0xC0) != 0x80) break;
     }
     k->text[n] = 0;
+}
+
+static void kb_set(Kb *k, int set) {
+    if (set == k->set) return;
+    int old = kb_row_len(k, 0);
+    k->set = set;
+    int n = kb_row_len(k, 0);
+    /* the same place in the row: a in abc -> A in ABC; from or to 123 the relative position */
+    if (old != n) k->col[0] = k->col[0] * n / (old ? old : 1);
+    if (k->col[0] >= n) k->col[0] = n - 1;
 }
 
 static void kb_finish(Screen *s, bool ok) {
@@ -82,7 +114,238 @@ static void kb_destroy(Screen *s) {
     free(s);
 }
 
+static const char *kb_button_label(const Kb *k, int i) {
+    (void)k;
+    switch (i) {
+    case KB_B_LO: return "abc";
+    case KB_B_HI: return "ABC";
+    case KB_B_SYM: return "123#";
+    case KB_B_SPACE: return T("Space");
+    case KB_B_DEL: return T("Delete");
+    case KB_B_CLEAR: return T("Clear");
+    default: return T("Done");
+    }
+}
+
 static void kb_draw(Screen *s) {
+    Kb *k = s->st;
+    float a = s->anim;
+    /* the screen below stays visible, dimmed; the band at the top is dark so the text stands out */
+    overlay_dim(a);
+    fill_rect(0, 0, UI_W, 520, RGBA(6, 8, 12, (uint8_t)(250 * a)));
+    fill_vgrad(0, 520, UI_W, 200, RGBA(6, 8, 12, (uint8_t)(250 * a)), RGBA(6, 8, 12, 0));
+    float fw = UI_W - 2 * KB_M;
+    text_draw(F_BOLD, 40, KB_M, 64, C_TEXT, AL_LEFT, k->title);
+
+    /* text field */
+    float fy = 132, fh = 84;
+    fill_rrect(KB_M, fy, fw, fh, 18, RGBA(255, 255, 255, 22));
+    char shown[1100];
+    if (k->password && !k->show_pw) {
+        int n = utf8_len(k->text), i;
+        for (i = 0; i < n && i < 200; i++) memcpy(shown + i * 3, "•", 3);
+        shown[i * 3] = 0;
+    } else snprintf(shown, sizeof shown, "%s", k->text);
+    float tw = text_width(F_REG, 34, shown), maxw = fw - 60;
+    clip_push(KB_M + 24, fy, maxw + 12, fh);
+    float tx = KB_M + 28 + (tw > maxw ? maxw - tw : 0);
+    text_draw(F_REG, 34, tx, fy + 21, C_TEXT, AL_LEFT, shown);
+    if (((int)(app_time() * 2)) % 2 == 0) fill_rect(tx + tw + 3, fy + 18, 3, 48, C_ACCENT);
+    clip_pop();
+    if (!k->text[0]) text_draw(F_REG, 28, KB_M + 36, fy + 25, C_TEXT3, AL_LEFT, T("Use the remote, a keyboard or your phone"));
+
+    /* the character row: centered when it fits, otherwise it glides so the focused character stays in view */
+    const char *chars = kb_chars(k);
+    int n = utf8_len(chars);
+    float rw = n * KB_CELL, ry = 262, rh = 76;
+    float off;
+    if (rw <= fw) off = (fw - rw) / 2;
+    else {
+        float want = fw / 2 - (k->col[0] + 0.5f) * KB_CELL;
+        if (want > 0) want = 0;
+        if (want < fw - rw) want = fw - rw;
+        off = slide_to(&k->fkey[95], want);
+    }
+    clip_push(KB_M - 10, ry - 20, fw + 20, rh + 40);
+    /* one highlight that glides along the row (several fading ones look messy when the row moves fast) */
+    float hx = 0, hw = KB_CELL + 10;
+    if (k->row == 0) {
+        hx = slide_to(&k->fkey[94], k->col[0] * KB_CELL) + KB_M + off - 5;
+        draw_glow(hx, ry, hw, rh, 16, 18, C_FOCUS, 0.35f * a);
+        fill_rrect(hx, ry, hw, rh, 16, RGBA(255, 255, 255, (uint8_t)(255 * a)));
+    }
+    const char *p = chars;
+    for (int c = 0; c < n; c++) {
+        int bl;
+        utf8_at(p, 0, &bl);
+        char buf[8] = {0};
+        memcpy(buf, p, bl);
+        p += bl;
+        float x = KB_M + off + c * KB_CELL;
+        if (x + KB_CELL < KB_M - 10 || x > KB_M + fw + 10) continue;
+        float cx = x + KB_CELL / 2;
+        bool under = k->row == 0 && cx > hx && cx < hx + hw;
+        bool on = k->row == 0 && k->col[0] == c;
+        text_draw(F_SEMI, on ? 42 : 36, cx, ry + (on ? 13 : 16), under ? RGB(10, 10, 10) : C_TEXT2, AL_CENTER, buf);
+    }
+    clip_pop();
+    /* fades at the edges show there is more to the side */
+    if (rw > fw) {
+        if (off < -1) fill_hgrad(KB_M - 10, ry - 4, 60, rh + 8, RGBA(6, 8, 12, 235), RGBA(6, 8, 12, 0));
+        if (off > fw - rw + 1) fill_hgrad(KB_M + fw - 50, ry - 4, 60, rh + 8, RGBA(6, 8, 12, 0), RGBA(6, 8, 12, 235));
+    }
+
+    /* the buttons: the character sets, then Space, Delete, Clear, Done */
+    float bw[KB_BUTTONS], total = 0, gap = 14, by = 372, bh = 62;
+    for (int i = 0; i < KB_BUTTONS; i++) {
+        bw[i] = text_width(F_SEMI, 28, kb_button_label(k, i)) + 60;
+        if (bw[i] < 110) bw[i] = 110;
+        if (i == KB_B_SPACE && bw[i] < 260) bw[i] = 260;
+        total += bw[i] + (i ? gap : 0);
+    }
+    total += gap * 2; /* extra space between the sets and the rest */
+    float bx = UI_W / 2 - total / 2;
+    for (int i = 0; i < KB_BUTTONS; i++) {
+        if (i == KB_B_SPACE) bx += gap * 2;
+        bool on = k->row == 1 && k->col[1] == i && !keybar_focused();
+        float f = focus_amt(&k->fkey[80 + i], on);
+        bool cur = i <= KB_B_SYM && k->set == i;
+        Color bg = i == KB_B_DONE ? C_ACCENT : cur ? RGBA(255, 255, 255, 70) : RGBA(255, 255, 255, 26);
+        float grow = 6 * f;
+        fill_rrect(bx - grow / 2, by - grow / 2, bw[i] + grow, bh + grow, bh / 2, bg);
+        if (f > 0.01f) {
+            draw_glow(bx - grow / 2, by - grow / 2, bw[i] + grow, bh + grow, bh / 2, 16, C_FOCUS, 0.35f * f * a);
+            fill_rrect(bx - grow / 2, by - grow / 2, bw[i] + grow, bh + grow, bh / 2, RGBA(255, 255, 255, (uint8_t)(255 * f * a)));
+        }
+        text_draw(F_SEMI, 28, bx + bw[i] / 2, by + 14, f > 0.5f ? RGB(10, 10, 10) : C_TEXT, AL_CENTER, kb_button_label(k, i));
+        bx += bw[i] + gap;
+    }
+
+    if (k->password) draw_keybar(KB_M, 470, NULL, NULL, k->show_pw ? T("Hide password") : T("Show password"), NULL, NULL);
+    const char *ip = app_ip();
+    if (ip[0]) {
+        char hint[160];
+        snprintf(hint, sizeof hint, T("Type from your phone: http://%s"), ip);
+        text_draw(F_REG, 24, UI_W - KB_M, 480, C_TEXT3, AL_RIGHT, hint);
+    }
+}
+
+/* left/right in the character row. A press moves one (and wraps around); a held key moves faster the longer it is
+   held and stops at the ends */
+static void kb_move(Kb *k, int dir, bool repeat) {
+    int n = kb_row_len(k, k->row), *c = &k->col[k->row];
+    double now = app_time();
+    /* remotes send a held key in different ways: as repeats (USB/Bluetooth, and CEC with key releases via the
+       software repeat in input.c) or as new presses without "repeat" (some TVs over CEC, e.g. LG: every ~0.25 s).
+       The same arrow again within HOLD_GAP therefore also counts as held, so every TV gets the same speed */
+    if (!repeat && dir == k->hold_dir && now - k->last_move < HOLD_GAP) repeat = true;
+    k->last_move = now;
+    if (!repeat || dir != k->hold_dir) {
+        k->hold_dir = dir;
+        k->hold_t0 = -1;
+        k->hold_moved = 0;
+        k->hold_base = -1;
+        *c = (*c + dir + n) % n;
+        return;
+    }
+    int steps = 1;
+    if (k->row == 0) {
+        if (k->hold_t0 < 0) { k->hold_t0 = now; k->hold_moved = 0; } /* the first repeat: the hold starts here */
+        /* the first KB_HOLD_DELAY: one character per press (quick single presses never jump), then faster and faster */
+        double t = now - k->hold_t0 - KB_HOLD_DELAY;
+        if (t < 0) {
+            k->hold_moved++;
+        } else {
+            double tmax = (KB_VMAX - KB_V0) / KB_ACC, dist;
+            if (t < tmax) dist = KB_V0 * t + 0.5 * KB_ACC * t * t;
+            else dist = KB_V0 * tmax + 0.5 * KB_ACC * tmax * tmax + KB_VMAX * (t - tmax);
+            if (k->hold_base < 0) k->hold_base = k->hold_moved;
+            int target = k->hold_base + 1 + (int)dist;
+            steps = target - k->hold_moved;
+            if (steps <= 0) return;
+            k->hold_moved = target;
+        }
+    }
+    *c += dir * steps;
+    if (*c < 0) *c = 0;
+    if (*c > n - 1) *c = n - 1;
+}
+
+static bool kb_input(Screen *s, const InputEvent *ev) {
+    Kb *k = s->st;
+    switch (ev->a) { /* the arrows move over the on-screen keys: from then on Enter presses the key in focus */
+    case A_UP: case A_DOWN: case A_LEFT: case A_RIGHT:
+        k->nav = true;
+        break;
+    default: break;
+    }
+    if (ev->a != A_LEFT && ev->a != A_RIGHT) k->hold_dir = 0;
+    switch (ev->a) {
+    case A_UP:
+        if (k->row > 0) k->row--;
+        break;
+    case A_DOWN:
+        if (k->row == 0) k->row = 1;
+        else return false; /* bottom row: the key bar (Show password) */
+        break;
+    case A_LEFT: kb_move(k, -1, ev->repeat); break;
+    case A_RIGHT: kb_move(k, 1, ev->repeat); break;
+    case A_OK:
+        /* "repeat" also covers two quick OK presses (CEC sends no key release, see HOLD_GAP), so it must never drop a
+           letter: letters, space and backspace repeat like a real keyboard. The other buttons ignore it. */
+        if (ev->repeat && k->row == 1 && k->col[1] != KB_B_SPACE && k->col[1] != KB_B_DEL) return true;
+        /* Enter after typing on a physical keyboard = Done - but not when the arrows chose an on-screen key since
+           (e.g. @ picked with the arrows and Enter: that key is pressed) */
+        if (ev->ch == '\n' && k->typed && !k->nav) { kb_finish(s, true); return true; }
+        if (k->row == 0) {
+            int bl;
+            const char *ch = utf8_at(kb_chars(k), k->col[0], &bl);
+            char buf[8] = {0};
+            if (ch) memcpy(buf, ch, bl);
+            kb_append(k, buf);
+        } else {
+            switch (k->col[1]) {
+            case KB_B_LO: case KB_B_HI: case KB_B_SYM: kb_set(k, k->col[1]); break;
+            case KB_B_SPACE: kb_append(k, " "); break;
+            case KB_B_DEL: kb_backspace(k); break;
+            case KB_B_CLEAR: k->text[0] = 0; break;
+            case KB_B_DONE: kb_finish(s, true); return true;
+            }
+        }
+        break;
+    case A_BACKSPACE: kb_backspace(k); break;
+    case A_YELLOW: k->show_pw = !k->show_pw; break;
+    case A_CHAR: case A_DIGIT: {
+        if (ev->a == A_CHAR) { k->typed = true; k->nav = false; }
+        char buf[8] = {0};
+        uint32_t c = ev->ch;
+        if (c < 0x80) buf[0] = (char)c;
+        else if (c < 0x800) { buf[0] = 0xC0 | (c >> 6); buf[1] = 0x80 | (c & 0x3F); }
+        else if (c < 0x10000) { buf[0] = 0xE0 | (c >> 12); buf[1] = 0x80 | ((c >> 6) & 0x3F); buf[2] = 0x80 | (c & 0x3F); }
+        else if (c < 0x110000) { buf[0] = 0xF0 | (c >> 18); buf[1] = 0x80 | ((c >> 12) & 0x3F); buf[2] = 0x80 | ((c >> 6) & 0x3F); buf[3] = 0x80 | (c & 0x3F); }
+        kb_append(k, buf);
+        break;
+    }
+    case A_PLAYPAUSE: kb_finish(s, true); return true;
+    case A_BACK: kb_finish(s, false); return true;
+    case A_HOME: kb_finish(s, false); return false;
+    default: return false;
+    }
+    return true;
+}
+
+/* ---- the grid keyboard (Settings → Language and subtitles → On-screen keyboard: Grid): every key at once in a
+   window, as before 1.0.33 ---- */
+/* the Danish keyboard has æøå; the English one has ' and ( ) in those places */
+static const char *kb_rows_lo_da[] = {"1234567890", "qwertyuiopå", "asdfghjklæø", "zxcvbnm-_.@", ":/?&=#%+~!,"};
+static const char *kb_rows_hi_da[] = {"1234567890", "QWERTYUIOPÅ", "ASDFGHJKLÆØ", "ZXCVBNM-_.@", ":/?&=#%+~!,"};
+static const char *kb_rows_lo_en[] = {"1234567890", "qwertyuiop'", "asdfghjkl()", "zxcvbnm-_.@", ":/?&=#%+~!,"};
+static const char *kb_rows_hi_en[] = {"1234567890", "QWERTYUIOP\"", "ASDFGHJKL[]", "ZXCVBNM-_.@", ":/?&=#%+~!,"};
+#define kb_rows_lo (kb_layout_da() ? kb_rows_lo_da : kb_rows_lo_en)
+#define kb_rows_hi (kb_layout_da() ? kb_rows_hi_da : kb_rows_hi_en)
+#define KB_ROWS 5
+#define KB_SPECIAL 5 /* last row: shift, space, delete, clear, ok */
+static void kbg_draw(Screen *s) {
     Kb *k = s->st;
     overlay_dim(s->anim);
     float pw = 1240, ph = 770, px = UI_W / 2 - pw / 2, py = UI_H / 2 - ph / 2 + 20;
@@ -117,7 +380,7 @@ static void kb_draw(Screen *s) {
             const char *ch = utf8_at(rows[r], c, &bl);
             char buf[8] = {0};
             memcpy(buf, ch, bl);
-            bool f = k->row == r && k->col == c;
+            bool f = k->grow == r && k->gcol == c;
             float x = kx + c * (key + gap), y = ky + r * (key * 0.78f + gap);
             fill_rrect(x, y, key, key * 0.78f, 12, f ? C_FOCUS : RGB(44, 50, 64));
             text_draw(F_SEMI, 30, x + key / 2, y + 14, f ? RGB(10, 10, 10) : C_TEXT, AL_CENTER, buf);
@@ -129,7 +392,7 @@ static void kb_draw(Screen *s) {
     for (int i = 0; i < KB_SPECIAL; i++) total += sw[i] + (i ? gap : 0);
     float sx = UI_W / 2 - total / 2, sy = ky + KB_ROWS * (key * 0.78f + gap) + 6;
     for (int i = 0; i < KB_SPECIAL; i++) {
-        bool f = k->row == KB_ROWS && k->col == i;
+        bool f = k->grow == KB_ROWS && k->gcol == i;
         Color bg = i == 4 ? C_ACCENT : RGB(44, 50, 64);
         if (i == 0 && k->shift) bg = RGB(70, 80, 100);
         fill_rrect(sx, sy, sw[i], key * 0.78f, 12, f ? C_FOCUS : bg);
@@ -146,13 +409,11 @@ static void kb_draw(Screen *s) {
         text_draw(F_REG, 22, px + pw - 50, py + ph - 52, C_TEXT3, AL_RIGHT, hint);
     }
 }
-
-static int kb_row_len(Kb *k, int r) {
+static int kbg_row_len(Kb *k, int r) {
     if (r == KB_ROWS) return KB_SPECIAL;
     return utf8_len((k->shift ? kb_rows_hi : kb_rows_lo)[r]);
 }
-
-static bool kb_input(Screen *s, const InputEvent *ev) {
+static bool kbg_input(Screen *s, const InputEvent *ev) {
     Kb *k = s->st;
     switch (ev->a) { /* the arrows move over the on-screen keys: from then on Enter presses the key in focus */
     case A_UP: case A_DOWN: case A_LEFT: case A_RIGHT:
@@ -162,36 +423,36 @@ static bool kb_input(Screen *s, const InputEvent *ev) {
     }
     switch (ev->a) {
     case A_UP:
-        if (k->row > 0) {
-            int old = kb_row_len(k, k->row);
-            k->row--;
-            k->col = k->col * kb_row_len(k, k->row) / (old ? old : 1);
+        if (k->grow > 0) {
+            int old = kbg_row_len(k, k->grow);
+            k->grow--;
+            k->gcol = k->gcol * kbg_row_len(k, k->grow) / (old ? old : 1);
         }
         break;
     case A_DOWN:
-        if (k->row < KB_ROWS) {
-            int old = kb_row_len(k, k->row);
-            k->row++;
-            k->col = k->col * kb_row_len(k, k->row) / (old ? old : 1);
+        if (k->grow < KB_ROWS) {
+            int old = kbg_row_len(k, k->grow);
+            k->grow++;
+            k->gcol = k->gcol * kbg_row_len(k, k->grow) / (old ? old : 1);
         } else return false; /* bottom row: the key bar (Show password) */
         break;
-    case A_LEFT: k->col = (k->col + kb_row_len(k, k->row) - 1) % kb_row_len(k, k->row); break;
-    case A_RIGHT: k->col = (k->col + 1) % kb_row_len(k, k->row); break;
+    case A_LEFT: k->gcol = (k->gcol + kbg_row_len(k, k->grow) - 1) % kbg_row_len(k, k->grow); break;
+    case A_RIGHT: k->gcol = (k->gcol + 1) % kbg_row_len(k, k->grow); break;
     case A_OK:
         /* "repeat" also covers two quick OK presses (CEC sends no key release, see HOLD_GAP), so it must never drop a
            letter: letters, space and backspace repeat like a real keyboard. Only Shift, Clear and Done ignore it. */
-        if (ev->repeat && k->row == KB_ROWS && k->col != 1 && k->col != 2) return true;
+        if (ev->repeat && k->grow == KB_ROWS && k->gcol != 1 && k->gcol != 2) return true;
         /* Enter after typing on a physical keyboard = Done - but not when the arrows chose an on-screen key since
            (e.g. @ picked with the arrows and Enter: that key is pressed) */
         if (ev->ch == '\n' && k->typed && !k->nav) { kb_finish(s, true); return true; }
-        if (k->row < KB_ROWS) {
+        if (k->grow < KB_ROWS) {
             int bl;
-            const char *ch = utf8_at((k->shift ? kb_rows_hi : kb_rows_lo)[k->row], k->col, &bl);
+            const char *ch = utf8_at((k->shift ? kb_rows_hi : kb_rows_lo)[k->grow], k->gcol, &bl);
             char buf[8] = {0};
             memcpy(buf, ch, bl);
             kb_append(k, buf);
         } else {
-            switch (k->col) {
+            switch (k->gcol) {
             case 0: k->shift = !k->shift; break;
             case 1: kb_append(k, " "); break;
             case 2: kb_backspace(k); break;
@@ -229,11 +490,13 @@ void keyboard_open(const char *title, const char *initial, bool password, KbDone
     k->password = password;
     k->cb = cb;
     k->ud = ud;
-    k->row = 1;
+    k->col[1] = KB_B_DONE;
+    k->grid = !strcmp(cfg_get("kb_style", "row"), "grid");
+    k->grow = 1;
     s->name = "keyboard";
     s->st = k;
-    s->draw = kb_draw;
-    s->input = kb_input;
+    s->draw = k->grid ? kbg_draw : kb_draw;
+    s->input = k->grid ? kbg_input : kb_input;
     s->destroy = kb_destroy;
     s->overlay = true;
     kb_screen = s;
@@ -581,7 +844,7 @@ int side_add(SideMenu *m, const char *label, IconId icon, bool gap_before) {
 
 void side_open(SideMenu *m) {
     m->open = true;
-    m->sel = m->active < m->n ? m->active : 0;
+    m->sel = m->active >= 0 && m->active < m->n ? m->active : 0; /* no active item (-1): the first */
 }
 
 void side_update(SideMenu *m, float dt) {

@@ -541,6 +541,7 @@ typedef struct {
     int n_points;
     bool nonfree; /* needs closed software (e.g. a DRM module): only listed when cfg store_nonfree=1 */
     char icon_file[96], icon_sha[72]; /* the app's own tile picture in the release ("" = none) */
+    bool experimental; /* not fully tested yet: listed under "Experimental apps" in the App Store */
 } CatApp;
 typedef enum { CAT_NONE, CAT_LOADING, CAT_OK, CAT_ERROR } CatState;
 CatState appcat_state(void);
@@ -698,6 +699,8 @@ void settings_apply_name(void);   /* device name changed: restart AirPlay/CEC/BT
 void update_install_open(const char *ver); /* update_notice.c: install the GitHub update with a progress bar, then offer a restart */
 void app_background_tick(bool playing); /* main.c: jobs, inbox, Bluetooth, installs (+ services when not playing) */
 void power_warn_tick(void);       /* power_warn.c: notification once per start on under-voltage (STATUS 125) */
+void report_open(void);           /* report.c: Settings -> System -> Send a problem report (STATUS 123) */
+void report_scrub_test(const char *path); /* TVSHELL_REPORT_SCRUB: prints a file scrubbed like a report's log */
 void usage_ping_tick(void);       /* usage_ping.c: anonymous daily version ping (cfg usage_ping) */
 void update_tick(void);           /* update_notice.c: looks for updates on GitHub and reminds every other day */
 Screen *setup_screen(void);       /* setup guide (first boot) */

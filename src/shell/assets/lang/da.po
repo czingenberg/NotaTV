@@ -2040,3 +2040,48 @@ msgstr "Boksen får for lidt strøm. Brug den officielle strømforsyning på 5 
 
 msgid "The box gets too little power. Use the official 5.1 V/3 A power supply."
 msgstr "Boksen får for lidt strøm. Brug den officielle strømforsyning på 5,1 V/3 A."
+
+msgid "On-screen keyboard"
+msgstr "Skærmtastatur"
+
+msgid "One row"
+msgstr "Én række"
+
+msgid "One row: move along the letters, hold the arrow to go faster. Grid: all the keys at once"
+msgstr "Én række: gå hen ad bogstaverne, hold pilen nede for at gå hurtigere. Gitter: alle tasterne på én gang"
+
+msgid "Experimental apps"
+msgstr "Eksperimentelle apps"
+
+msgid "New apps that are not fully tested yet - they may have bugs"
+msgstr "Nye apps, der ikke er færdigtestet endnu - de kan have fejl"
+
+msgid "Send a problem report"
+msgstr "Send en fejlrapport"
+
+msgid "Tell us what went wrong. You see what is sent first: your text, the version and the last lines of the log, without addresses, codes and logins"
+msgstr "Fortæl os, hvad der gik galt. Du ser først, hvad der sendes: din tekst, versionen og de sidste linjer af loggen, uden adresser, koder og logins"
+
+msgid "Thank you! Problem report no. %d has been sent"
+msgstr "Tak! Fejlrapport nr. %d er sendt"
+
+msgid "The problem report could not be sent - check the network and try again later"
+msgstr "Fejlrapporten kunne ikke sendes - tjek netværket og prøv igen senere"
+
+msgid "Sending the problem report…"
+msgstr "Sender fejlrapporten…"
+
+msgid "Send the problem report?"
+msgstr "Send fejlrapporten?"
+
+msgid "Send"
+msgstr "Send"
+
+msgid "A problem report is being sent"
+msgstr "En fejlrapport er ved at blive sendt"
+
+msgid "What went wrong? (you can leave it empty)"
+msgstr "Hvad gik galt? (du kan lade det stå tomt)"
+
+msgid "This is sent to the NotaTV developers: your description, the version (%s), the box (%s), how long it has been on, and the last lines of the log. Addresses, codes and logins are removed first. Nothing else, and no settings."
+msgstr "Dette sendes til NotaTV-udviklerne: din beskrivelse, versionen (%s), boksen (%s), hvor længe den har været tændt, og de sidste linjer af loggen. Adresser, koder og logins fjernes først. Intet andet og ingen indstillinger."

@@ -36,9 +36,6 @@ msgstr "Starter"
 msgid "Unknown"
 msgstr "Ukendt"
 
-msgid "BATTERY"
-msgstr "BATTERI"
-
 msgid "range"
 msgstr "rækkevidde"
 
@@ -50,12 +47,6 @@ msgstr "siden %s"
 
 msgid "CHARGING"
 msgstr "OPLADNING"
-
-msgid "charging|Power"
-msgstr "Ladeeffekt"
-
-msgid "driving|Power"
-msgstr "Effekt"
 
 msgid "Added"
 msgstr "Tilført"
@@ -111,21 +102,6 @@ msgstr "Fra"
 msgid "TYRES (BAR)"
 msgstr "DÆK (BAR)"
 
-msgid "Front left"
-msgstr "Venstre for"
-
-msgid "Front right"
-msgstr "Højre for"
-
-msgid "Rear left"
-msgstr "Venstre bag"
-
-msgid "Rear right"
-msgstr "Højre bag"
-
-msgid "SECURITY"
-msgstr "SIKKERHED"
-
 msgid "Locked"
 msgstr "Låst"
 
@@ -137,9 +113,6 @@ msgstr "Nej"
 
 msgid "Sentry mode"
 msgstr "Vagttilstand"
-
-msgid "Doors"
-msgstr "Døre"
 
 msgid "Windows"
 msgstr "Ruder"
@@ -156,21 +129,8 @@ msgstr "HVOR"
 msgid "No saved place"
 msgstr "Intet gemt sted"
 
-
-msgid "Speed"
-msgstr "Fart"
-
 msgid "Someone in the car"
 msgstr "Nogen i bilen"
-
-msgid "THE CAR"
-msgstr "BILEN"
-
-msgid "Model"
-msgstr "Model"
-
-msgid "Odometer"
-msgstr "Kilometertæller"
 
 msgid "Software"
 msgstr "Software"
@@ -178,12 +138,8 @@ msgstr "Software"
 msgid "Update ready"
 msgstr "Opdatering klar"
 
-msgid "Health"
-msgstr "Tilstand"
-
 msgid "TeslaMate reports a problem"
 msgstr "TeslaMate melder et problem"
-
 
 msgid "Menu"
 msgstr "Menu"
@@ -284,7 +240,6 @@ msgstr "Ingen TeslaMate fundet. Kører den på et andet netværk eller i Docker 
 msgid "Search again"
 msgstr "Søg igen"
 
-
 msgid "Not chosen"
 msgstr "Ikke valgt"
 
@@ -299,17 +254,6 @@ msgstr "Fjerner adressen og login og alt, hvad appen ved om bilen"
 
 msgid "Your Tesla on the TV: battery, charging and status from your TeslaMate"
 msgstr "Din Tesla på TV: batteri, opladning og status fra din TeslaMate"
-
-
-
-
-
-
-
-
-
-
-
 
 msgid "The map comes from OpenStreetMap: their servers see roughly where the car is"
 msgstr "Kortet hentes fra OpenStreetMap: deres servere kan se nogenlunde, hvor bilen er"
@@ -350,24 +294,14 @@ msgstr "PÅ VEJ"
 msgid "Arrives %s"
 msgstr "Ankommer %s"
 
-msgid "in %s"
-msgstr "om %s"
-
 msgid "%s %% at arrival"
 msgstr "%s %% ved ankomst"
 
 msgid "+%s traffic"
 msgstr "+%s pga. trafik"
 
-
-msgid "Tyre pressure warning"
-msgstr "Advarsel om dæktryk"
-
 msgid "Screen"
 msgstr "Skærm"
-
-msgid "THE CAR FROM ABOVE"
-msgstr "BILEN SET OPPEFRA"
 
 msgid "A door"
 msgstr "En dør"
@@ -417,21 +351,6 @@ msgstr "NV"
 msgid "Gear"
 msgstr "Gear"
 
-msgid "Direction"
-msgstr "Retning"
-
-msgid "Altitude"
-msgstr "Højde"
-
-msgid "Colour"
-msgstr "Farve"
-
-msgid "Wheels"
-msgstr "Fælge"
-
-msgid "Spoiler"
-msgstr "Spoiler"
-
 msgid "What is shown"
 msgstr "Hvad der vises"
 
@@ -452,9 +371,6 @@ msgstr "OK slår til eller fra"
 
 msgid "Up to 3 cars at the top"
 msgstr "Op til 3 biler øverst"
-
-msgid "Scroll"
-msgstr "Rul"
 
 msgid "Menu: car, what is shown, home screen"
 msgstr "Menu: bil, hvad der vises, forside"
@@ -510,11 +426,35 @@ msgstr "Vælg en anden i Tesla-appens menu (tryk venstre)"
 msgid "The MQTT server did not accept the username or password. Press left to open the menu and choose the server again."
 msgstr "MQTT-serveren godtog ikke brugernavn eller adgangskode. Tryk venstre for at åbne menuen og vælge serveren igen."
 
-msgid "Easier to use without colored keys"
-msgstr "Nemmere at bruge uden farveknapper"
+msgid "Unknown place"
+msgstr "Ukendt sted"
 
-msgid "Search again is a button at the bottom"
-msgstr "Søg igen er en knap nederst"
+msgid "Plugged in"
+msgstr "Tilsluttet"
 
-msgid "The menu is on the left arrow - no Red needed"
-msgstr "Menuen ligger på venstre pil - rød er ikke nødvendig"
+msgid "Unlocked"
+msgstr "Ulåst"
+
+msgid "LOCKS AND DOORS"
+msgstr "LÅSE OG DØRE"
+
+msgid "Check the pressure"
+msgstr "Tjek trykket"
+
+msgid "Pressure OK"
+msgstr "Trykket er fint"
+
+msgid "Change car - left on the first car opens the menu"
+msgstr "Skift bil - venstre på den første bil åbner menuen"
+
+msgid "A new, calmer look"
+msgstr "Et nyt og roligere udseende"
+
+msgid "Tabs at the top with all your cars - left and right change car"
+msgstr "Faner øverst med alle dine biler - venstre og højre skifter bil"
+
+msgid "Battery, place and four tiles on one screen, without scrolling"
+msgstr "Batteri, placering og fire felter på én skærm, uden at scrolle"
+
+msgid "The map is dark and sits in the place card"
+msgstr "Kortet er mørkt og ligger i placeringskortet"

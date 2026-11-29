@@ -14,6 +14,7 @@
 #include <string.h>
 #include <time.h>
 
+#define tlog(...) (fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 #define EL_GREEN RGB(52, 199, 89)
 #define EL_YELLOW RGB(255, 196, 54)
 #define EL_RED RGB(255, 84, 72)
@@ -38,6 +39,9 @@ static bool fetching;
 static int el_gen;
 
 /* ---------- the grid company and the tariffs ---------- */
+#ifndef EDS_BASE /* the test build points it at a local mock */
+#define EDS_BASE "https://api.energidataservice.dk"
+#endif
 #define ENERGINET_GLN "5790000432752" /* Energinet: transmission grid tariff, system tariff and electricity tax */
 static const char *const en_codes[] = {"40000", "41000", "EA-001", NULL};
 /* the household tariff (C customers, hourly) of each grid company: GLN, the tariff's ChargeTypeCode, a discount
@@ -115,7 +119,7 @@ static time_t iso_utc(const char *s) {
 
 static void fetch_work(void *arg) {
     Job *j = arg;
-    char *url = str_printf("https://api.energidataservice.dk/dataset/DayAheadPrices?start=%s&end=%s"
+    char *url = str_printf(EDS_BASE "/dataset/DayAheadPrices?start=%s&end=%s"
                            "&filter=%%7B%%22PriceArea%%22:%%5B%%22%s%%22%%5D%%7D&sort=TimeUTC%%20asc&limit=500",
                            j->start, j->end, j->area);
     HttpBuf b;
@@ -153,7 +157,16 @@ static void fetch_work(void *arg) {
     snprintf(j->out.area, sizeof j->out.area, "%s", j->area);
 }
 /* the tariffs valid at the local time t, summed (kr/kWh without VAT); each tariff code counts once */
+static float api_tariff_at(time_t t, bool *found);
+static bool api_tariffs_ok(void);
+static float eds_tariff_at(time_t t);
 static float tariff_at(time_t t) {
+    if (tr_ok && TR) return eds_tariff_at(t);
+    bool found;
+    float v = api_tariff_at(t, &found);
+    return found ? v : 0;
+}
+static float eds_tariff_at(time_t t) {
     if (!tr_ok || !TR) return 0;
     struct tm lt;
     localtime_r(&t, &lt);
@@ -173,7 +186,7 @@ static float tariff_at(time_t t) {
     }
     return sum;
 }
-static bool with_tariffs(void) { const Grid *g = grid(); return g && tr_ok && !strcmp(tr_key, g->gln); }
+static bool with_tariffs(void) { const Grid *g = grid(); return g && ((tr_ok && !strcmp(tr_key, g->gln)) || api_tariffs_ok()); }
 static float fee(void) { return (float)atof(cfg_get("el_fee", "0")); }
 static float price_of(float spot, time_t t) {
     return (spot + (with_tariffs() ? tariff_at(t) : 0)) * 1.25f + fee();
@@ -197,7 +210,7 @@ static void tr_work(void *arg) {
              j->gln, j->code, j->code2[0] ? ",\"" : "", j->code2, j->code2[0] ? "\"" : "");
     char *ef = url_encode(filt);
     /* the entries that started within the last year or start in the next days (ValidFrom is the time column) */
-    char *url = str_printf("https://api.energidataservice.dk/dataset/DatahubPricelist?start=now-P1Y&end=now%%2BP3D"
+    char *url = str_printf(EDS_BASE "/dataset/DatahubPricelist?start=now-P1Y&end=now%%2BP3D"
                            "&filter=%s&sort=ValidFrom%%20asc&limit=%d", ef, MAX_TR);
     free(ef);
     HttpBuf b;
@@ -267,7 +280,9 @@ static void tr_tick(void) {
     tr_fetching = true;
     job_submit(tr_work, tr_done, j);
 }
+static void api_reset(void);
 static void grid_changed(void) {
+    api_reset();
     tr_gen++;
     tr_fetching = false;
     tr_ok = false;
@@ -275,6 +290,244 @@ static void grid_changed(void) {
     tr_next = 0;
     el_recalc();
     tr_tick();
+}
+
+/* ---------- ElprisAPI (elprisapi.dk): reserve and cross-check ----------
+   Energi Data Service stays the source. ElprisAPI (free, key in secrets/elprisapi-key, see app.mk) is asked at most
+   every 6 hours: when the spot prices or the tariffs cannot be fetched from Energi Data Service its prices are used
+   instead, and otherwise its tariff sum is compared with ours, and a difference of more than 1 øre is written to the
+   log (it catches a ChargeTypeCode in grids[] that has gone out of date). The grid company is found by name in its
+   /operators list. It does not check the zone against the grid company, so our own zone is always sent. */
+#ifndef ELPRISAPI_KEY
+#define ELPRISAPI_KEY ""
+#endif
+#ifndef API_BASE /* the test build points it at a local mock */
+#define API_BASE "https://data.elprisapi.dk/api/v1"
+#endif
+#define API_REFRESH_S (6 * 3600)
+#define API_RETRY_S (10 * 60)
+typedef struct { time_t t; float spot, tariff; } ApiHour; /* kr/kWh without VAT */
+static ApiHour AH[MAX_H];
+static int n_ah;
+static bool api_ok, api_fetching;
+static char api_gln[16], api_area[4];
+static char api_slug[48], api_slug_gln[16]; /* the grid company's slug at ElprisAPI ("" = not found) */
+static double api_next;
+static int api_gen;
+static bool spot_failed; /* the last spot price fetch from Energi Data Service failed */
+
+static bool api_tariffs_ok(void) {
+    const Grid *g = grid();
+    return g && api_ok && !strcmp(api_gln, g->gln) && !strcmp(api_area, area());
+}
+static float api_tariff_at(time_t t, bool *found) {
+    *found = false;
+    if (!api_tariffs_ok()) return 0;
+    for (int i = 0; i < n_ah; i++)
+        if (AH[i].t == t) { *found = true; return AH[i].tariff; }
+    return 0;
+}
+
+/* "2026-02-21T00:00:00+01:00" (Danish local time with offset) -> UTC */
+static time_t iso_offset_utc(const char *s) {
+    time_t t = iso_utc(s);
+    if (!t || strlen(s) < 25) return t;
+    const char *o = s + 19;
+    int hh, mm;
+    if ((o[0] != '+' && o[0] != '-') || sscanf(o + 1, "%d:%d", &hh, &mm) != 2) return t;
+    int off = (hh * 60 + mm) * 60;
+    return o[0] == '+' ? t - off : t + off;
+}
+/* names compared without case, spaces and punctuation: "TREFOR El-net Øst" = "Trefor El-Net Øst" */
+static void name_key(const char *in, char *out, size_t n) {
+    size_t k = 0;
+    for (; *in && k + 1 < n; in++) {
+        unsigned char c = (unsigned char)*in;
+        if (c >= 0x80) out[k++] = (char)c; /* æøå as they are (UTF-8) */
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out[k++] = (char)c;
+        else if (c >= 'A' && c <= 'Z') out[k++] = (char)(c - 'A' + 'a');
+    }
+    out[k] = 0;
+    /* Æ Ø Å -> æ ø å (UTF-8: C3 86/98/85 -> C3 A6/B8/A5) */
+    for (size_t i = 0; i + 1 < k; i++)
+        if ((unsigned char)out[i] == 0xC3 && ((unsigned char)out[i + 1] == 0x86 || (unsigned char)out[i + 1] == 0x98 || (unsigned char)out[i + 1] == 0x85))
+            out[i + 1] = (char)((unsigned char)out[i + 1] + 0x20);
+}
+
+typedef struct {
+    int gen;
+    char area[4], gln[16], name[64], slug[48], start[16], end[16];
+    bool slug_known;
+    ApiHour h[MAX_H];
+    int n;
+    bool ok;
+} ApiJob;
+
+static cJSON *api_get(const char *url) {
+    const char *hdr[] = {"X-Api-Key: " ELPRISAPI_KEY, NULL};
+    HttpBuf b;
+    memset(&b, 0, sizeof b);
+    cJSON *d = NULL;
+    if (http_request("GET", url, hdr, NULL, &b, 20) && b.status == 200 && b.data) d = cJSON_Parse(b.data);
+    else tlog("electricity: ElprisAPI %s: HTTP %ld", url + strlen(API_BASE), b.status);
+    http_free(&b);
+    return d;
+}
+static void api_work(void *arg) {
+    ApiJob *j = arg;
+    if (j->gln[0] && !j->slug_known) { /* find the grid company's slug once */
+        cJSON *d = api_get(API_BASE "/operators");
+        if (!d) return;
+        /* exact: its name or its company without "A/S" ("Radius" / "Radius Elnet A/S" = our "Radius Elnet").
+           Otherwise the ones whose name our name starts with, checked by GLN (at most 3 requests) */
+        char want[96], have[96], cand[3][48];
+        int nc = 0;
+        name_key(j->name, want, sizeof want);
+        cJSON *o;
+        cJSON_ArrayForEach(o, cJSON_GetObjectItem(d, "operators")) {
+            const char *slug = cJSON_GetStringValue(cJSON_GetObjectItem(o, "slug")),
+                       *name = cJSON_GetStringValue(cJSON_GetObjectItem(o, "name")),
+                       *comp = cJSON_GetStringValue(cJSON_GetObjectItem(o, "company"));
+            if (!slug || !name || !*slug || strlen(slug) >= sizeof j->slug ||
+                strspn(slug, "abcdefghijklmnopqrstuvwxyz0123456789-") != strlen(slug)) continue;
+            name_key(name, have, sizeof have);
+            bool exact = !strcmp(want, have);
+            if (!exact && comp) {
+                char c[96];
+                snprintf(c, sizeof c, "%s", comp);
+                char *as = strstr(c, " A/S");
+                if (as) *as = 0;
+                name_key(c, have, sizeof have);
+                exact = !strcmp(want, have);
+                name_key(name, have, sizeof have);
+            }
+            if (exact) { snprintf(j->slug, sizeof j->slug, "%s", slug); break; }
+            if (have[0] && !strncmp(want, have, strlen(have)) && nc < 3) snprintf(cand[nc++], sizeof cand[0], "%s", slug);
+        }
+        cJSON_Delete(d);
+        for (int i = 0; i < nc && !j->slug[0]; i++) {
+            char *url = str_printf(API_BASE "/operators/%s", cand[i]);
+            cJSON *od = api_get(url);
+            free(url);
+            const char *gln = od ? cJSON_GetStringValue(cJSON_GetObjectItem(od, "gln_number")) : NULL;
+            if (gln && !strcmp(gln, j->gln)) snprintf(j->slug, sizeof j->slug, "%s", cand[i]);
+            cJSON_Delete(od);
+        }
+        j->slug_known = true;
+        if (!j->slug[0]) tlog("electricity: ElprisAPI has no grid company called \"%s\"", j->name);
+    }
+    char zone[4] = {(char)(j->area[0] | 0x20), (char)(j->area[1] | 0x20), j->area[2], 0}; /* DK1 -> dk1 */
+    char *url = j->slug[0] ? str_printf(API_BASE "/prices/%s/%s?start=%s&end=%s&unit=dkk", zone, j->slug, j->start, j->end)
+                           : str_printf(API_BASE "/prices/%s?start=%s&end=%s&unit=dkk", zone, j->start, j->end);
+    cJSON *d = api_get(url);
+    free(url);
+    if (!d) return;
+    cJSON *r;
+    cJSON_ArrayForEach(r, cJSON_GetObjectItem(d, "prices")) {
+        if (j->n >= MAX_H) break;
+        time_t t = iso_offset_utc(cJSON_GetStringValue(cJSON_GetObjectItem(r, "hour")));
+        cJSON *sp = cJSON_GetObjectItem(r, "spot_price"), *ex = cJSON_GetObjectItem(r, "total_excl_vat");
+        if (!t || !cJSON_IsNumber(sp) || !cJSON_IsNumber(ex)) continue;
+        ApiHour *h = &j->h[j->n++];
+        h->t = t;
+        h->spot = (float)sp->valuedouble;
+        h->tariff = (float)(ex->valuedouble - sp->valuedouble); /* electricity tax + system, transmission and grid tariff */
+    }
+    cJSON_Delete(d);
+    j->ok = j->n > 0;
+}
+/* our tariff sum (Energi Data Service) against ElprisAPI's, hour by hour: a difference of more than 1 øre goes in the log */
+static void api_crosscheck(const ApiJob *j) {
+    int bad = 0;
+    for (int i = 0; i < j->n; i++) {
+        float ours = eds_tariff_at(j->h[i].t), d = ours - j->h[i].tariff;
+        if (fabsf(d) <= 0.01f) continue;
+        if (!bad++) {
+            char ts[24];
+            struct tm lt;
+            localtime_r(&j->h[i].t, &lt);
+            strftime(ts, sizeof ts, "%Y-%m-%d %H:00", &lt);
+            tlog("electricity: tariffs differ from ElprisAPI (%s, %s): ours %.4f, theirs %.4f kr/kWh without VAT "
+                 "- check the ChargeTypeCode in grids[]", j->name, ts, ours, j->h[i].tariff);
+        }
+    }
+    if (bad) tlog("electricity: %d of %d hours differ from ElprisAPI", bad, j->n);
+}
+static void api_done(void *arg) {
+    ApiJob *j = arg;
+    api_fetching = false;
+    if (j->gen == api_gen) {
+        if (j->slug_known) {
+            snprintf(api_slug, sizeof api_slug, "%s", j->slug);
+            snprintf(api_slug_gln, sizeof api_slug_gln, "%s", j->gln);
+        }
+        if (j->ok) {
+            api_next = app_time() + API_REFRESH_S;
+            memcpy(AH, j->h, sizeof AH);
+            n_ah = j->n;
+            /* the grid tariffs only when the slug was found (otherwise the prices are without a grid company) */
+            api_ok = j->slug[0] != 0;
+            snprintf(api_gln, sizeof api_gln, "%s", j->slug[0] ? j->gln : "");
+            snprintf(api_area, sizeof api_area, "%s", j->area);
+            if (api_ok && tr_ok && !strcmp(tr_key, j->gln)) api_crosscheck(j);
+            /* reserve for the spot prices: only while Energi Data Service fails and nothing (newer) is shown */
+            if (spot_failed && !strcmp(j->area, area()) && (!P.ok || P.h[P.n - 1].t < j->h[j->n - 1].t)) {
+                Prices c;
+                memset(&c, 0, sizeof c);
+                for (int i = 0; i < j->n && c.n < MAX_H; i++) {
+                    if (c.n && j->h[i].t <= c.h[c.n - 1].t) continue;
+                    c.h[c.n].t = j->h[i].t;
+                    c.h[c.n].spot = j->h[i].spot;
+                    c.n++;
+                }
+                c.ok = c.n > 0;
+                snprintf(c.area, sizeof c.area, "%s", j->area);
+                if (c.ok) {
+                    P = c;
+                    tlog("electricity: Energi Data Service did not answer - using ElprisAPI's spot prices");
+                }
+            }
+            el_recalc();
+        } else {
+            api_next = app_time() + API_RETRY_S;
+        }
+    }
+    free(j);
+}
+/* asked when there is something to check or to stand in for: a grid company is chosen (its tariffs have been fetched
+   or tried), or the spot prices failed */
+static void api_tick(void) {
+    if (!ELPRISAPI_KEY[0] || api_fetching || app_time() < api_next) return;
+    const Grid *g = grid();
+    bool tr_tried = g && !strcmp(tr_key, g->gln) && !tr_fetching;
+    if (!tr_tried && !spot_failed) return;
+    ApiJob *j = xcalloc(1, sizeof *j);
+    j->gen = api_gen;
+    snprintf(j->area, sizeof j->area, "%s", area());
+    if (g) {
+        snprintf(j->gln, sizeof j->gln, "%s", g->gln);
+        snprintf(j->name, sizeof j->name, "%s", grid_name());
+        if (!strcmp(api_slug_gln, g->gln)) {
+            j->slug_known = true;
+            snprintf(j->slug, sizeof j->slug, "%s", api_slug);
+        }
+    }
+    time_t now = time(NULL), tom = now + 86400;
+    struct tm a, b;
+    localtime_r(&now, &a);
+    localtime_r(&tom, &b);
+    strftime(j->start, sizeof j->start, "%Y-%m-%d", &a);
+    strftime(j->end, sizeof j->end, "%Y-%m-%d", &b);
+    api_fetching = true;
+    job_submit(api_work, api_done, j);
+}
+/* a new grid company or area: what ElprisAPI said no longer applies */
+static void api_reset(void) {
+    api_gen++;
+    api_fetching = api_ok = false;
+    n_ah = 0;
+    api_gln[0] = api_area[0] = 0;
+    api_next = 0;
 }
 
 /* the prices are remembered, so a restart or a refused fetch still shows them: first line the area, then "time spot" */
@@ -334,11 +587,13 @@ static void fetch_done(void *arg) {
     fetching = false;
     if (j->gen == el_gen) {
         if (j->out.ok) {
+            spot_failed = false;
             P = j->out;
             el_recalc();
             prices_save();
             next_fetch = next_refresh(time(NULL));
         } else {
+            spot_failed = true;
             next_fetch = time(NULL) + RETRY_S;
         }
     }
@@ -362,10 +617,15 @@ static void el_tick(void) {
     time_t now = time(NULL);
     if (now < 1600000000) return; /* the clock is not set yet */
     if (now >= next_fetch && !fetching) el_fetch();
-    else if (!fetching) tr_tick(); /* not at the same moment as the spot prices (rate limit) */
+    else if (!fetching && !tr_fetching) {
+        tr_tick(); /* not at the same moment as the spot prices (rate limit) */
+        if (!tr_fetching) api_tick();
+    }
 }
 static void switch_area(void) {
     cfg_set("el_area", !strcmp(area(), "DK1") ? "DK2" : "DK1");
+    api_reset();
+    spot_failed = false;
     el_gen++;
     fetching = false;
     memset(&P, 0, sizeof P);
@@ -737,6 +997,9 @@ static void electricity_forget(void) {
     free(TR);
     TR = NULL;
     n_tr = 0;
+    api_reset();
+    api_slug[0] = api_slug_gln[0] = 0;
+    spot_failed = false;
     cfg_set("el_grid", "");
     cfg_set("el_fee", "");
     cfg_set("el_asked", "");
