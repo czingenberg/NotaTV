@@ -3,7 +3,7 @@ PKG_CONFIG ?= pkg-config
 CC ?= cc
 CFLAGS ?= -O2 -g
 override CFLAGS += -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-format-truncation
-override CFLAGS += $(shell $(PKG_CONFIG) --cflags sdl3 libcurl libdrm egl glesv2 gbm dbus-1 libupnp)
+override CFLAGS += $(shell $(PKG_CONFIG) --cflags sdl3 libcurl libdrm egl glesv2 gbm dbus-1 libupnp mpv)
 # Twitch app (dev.twitch.tv): the Client ID is read from the private file ../../secrets/twitch-client-id (not in git)
 SECRETS ?= $(CURDIR)/../../secrets
 TW_ID := $(shell cat $(SECRETS)/twitch-client-id 2>/dev/null)
@@ -12,9 +12,9 @@ override CFLAGS += -DTW_CLIENT_ID=\"$(TW_ID)\"
 VERSION_FILE ?= $(CURDIR)/../../VERSION
 TV_VER := $(shell cat $(VERSION_FILE) 2>/dev/null)
 override CFLAGS += -DTV_VERSION=\"$(if $(TV_VER),$(TV_VER),dev)\"
-LIBS = $(shell $(PKG_CONFIG) --libs sdl3 libcurl libdrm egl glesv2 gbm dbus-1 libupnp) -lz -lm -lpthread
+LIBS = $(shell $(PKG_CONFIG) --libs sdl3 libcurl libdrm egl glesv2 gbm dbus-1 libupnp mpv) -lz -lm -lpthread
 
-SRCS = main.c i18n.c drm_util.c kms_present.c subs.c gfx.c input.c util.c player.c widgets.c ui_home.c  \
+SRCS = main.c i18n.c drm_util.c kms_present.c subs.c gfx.c input.c util.c player.c widgets.c ui_home.c vview.c \
        ui_net.c bt.c dlna.c mirror.c moon.c ui_settings.c netdisc.c apps.c ui_appstore.c appcat.c update_notice.c usage_ping.c phone_state.c report.c tz.c ui_setup.c quick.c screensaver.c stats.c ui_stats.c notify.c power_warn.c stb_impl.c vendor/cJSON.c vendor/qrcodegen.c
 OBJS = $(SRCS:.c=.o)
 

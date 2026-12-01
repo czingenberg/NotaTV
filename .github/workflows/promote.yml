@@ -47,7 +47,8 @@ jobs:
           rel = call(f"{api}/tags/{tag}")
           if rel.get("draft"): raise SystemExit(f"{tag} is still a draft - the release run did not finish")
           names = {a["name"] for a in rel.get("assets", [])}
-          need = {"notatv-rpi4.img.xz", "notatv-rpi4-update.tar.gz", "notatv-rpi4-update.tar.gz.sha256"}
+          need = {"notatv-rpi4.img.xz", "notatv-rpi4-update.tar.gz", "notatv-rpi4-update.tar.gz.sha256",
+                  "notatv-rpi4-system.sqfs", "notatv-rpi4-boot.tar.gz", "notatv-rpi4-ab.sha256"}
           if not need <= names: raise SystemExit(f"{tag} is missing files: {sorted(need - names)}")
 
           # the apps first: when the release becomes the latest, the store already has what it needs

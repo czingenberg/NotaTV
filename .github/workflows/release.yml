@@ -165,7 +165,7 @@ jobs:
         shell: bash
         run: |
           cd "$TREE"
-          rm -f notatv-rpi4.img notatv-rpi4.img.xz notatv-rpi4-update.tar.gz notatv-rpi4-update.tar.gz.sha256
+          rm -f notatv-rpi4.img notatv-rpi4.img.xz notatv-rpi4-update.tar.gz notatv-rpi4-update.tar.gz.sha256 notatv-rpi4-system.sqfs notatv-rpi4-boot.tar.gz notatv-rpi4-ab.sha256
           make rpi4 > build.log 2>&1 || { tail -80 build.log; exit 1; }
           git rev-parse HEAD > output-rpi4/.notatv-built
           xz -T0 -k -f notatv-rpi4.img
@@ -180,7 +180,15 @@ jobs:
           grep -aq "NotaTV/$V" pkg.tvshell || { echo "update package: tvshell was not built with version $V"; exit 1; }
           ! grep -Eq '^rootfs/(data|dev|proc|sys|tmp|run|media|mnt)/.' pkg.list || { echo "update package: contains runtime folders"; exit 1; }
           rm -f pkg.list pkg.release pkg.tvshell
-          ls -la notatv-rpi4.img.xz notatv-rpi4-update.tar.gz notatv-rpi4-update.tar.gz.sha256
+          # the A/B files (docs/plan-ab.md): a squashfs system file, the boot files with the initramfs, their checksums
+          [ "$(head -c 4 notatv-rpi4-system.sqfs)" = hsqs ] || { echo "A/B: the system file is not squashfs"; exit 1; }
+          tar -tzf notatv-rpi4-boot.tar.gz > pkg.list
+          for f in Image start4.elf fixup4.dat notatv-initrd.img bcm2711-rpi-4-b.dtb bcm2712-rpi-5-b.dtb bcm2712d0-rpi-5-b.dtb; do
+            grep -qx "boot/$f" pkg.list || { echo "A/B: boot/$f missing"; exit 1; }
+          done
+          sha256sum -c notatv-rpi4-ab.sha256 || { echo "A/B: checksums do not match"; exit 1; }
+          rm -f pkg.list
+          ls -la notatv-rpi4.img.xz notatv-rpi4-update.tar.gz notatv-rpi4-update.tar.gz.sha256 notatv-rpi4-system.sqfs notatv-rpi4-boot.tar.gz notatv-rpi4-ab.sha256
           # the apps for the App Store (they are not in the image): packages + catalog in dist-apps/
           rm -rf dist-apps
           python3 scripts/apps-catalog.py output-rpi4/build/tvshell-1.0/apps-out dist-apps --strip output-rpi4/host/bin/aarch64-linux-strip --notes apps-notes.md --tools src/tools --dl dl
@@ -226,7 +234,10 @@ jobs:
               if rel is None:
                   rel = call(api, json.dumps({"tag_name": tag, "name": "NotaTV " + ver, "body": body, "draft": True,
                                               "generate_release_notes": True}).encode())
-          names = ["notatv-rpi4.img.xz", "notatv-rpi4-update.tar.gz", "notatv-rpi4-update.tar.gz.sha256"]
+          # (the old update package for boxes from before A/B, the A/B files for the rest - docs/plan-ab.md; the
+          # checksum files last, so a box never finds a checksum file for files that are not there yet)
+          names = ["notatv-rpi4.img.xz", "notatv-rpi4-update.tar.gz", "notatv-rpi4-system.sqfs", "notatv-rpi4-boot.tar.gz",
+                   "notatv-rpi4-update.tar.gz.sha256", "notatv-rpi4-ab.sha256"]
           for a in rel.get("assets", []):  # running again for the same tag replaces the files
               if a["name"] in names:
                   urllib.request.urlopen(urllib.request.Request(f"{api}/assets/{a['id']}", method="DELETE", headers=hdr))

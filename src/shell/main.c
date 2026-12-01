@@ -476,6 +476,7 @@ static void video_quit(void) {
     tx_open = tx_close = tx_under = NULL;
     under_for = NULL;
     tx_ren = NULL;
+    vview_gfx_lost(); /* (its GL context shares SDL's: before the renderer goes) */
     gfx_lost();
     kms_present_quit();
     if (ui_rt) SDL_DestroyTexture(ui_rt);
@@ -513,6 +514,13 @@ static void snapshot_to_fbdev(void) {
     struct fb_fix_screeninfo fi;
     if (ioctl(fd, FBIOGET_VSCREENINFO, &vi) || ioctl(fd, FBIOGET_FSCREENINFO, &fi) ||
         (vi.bits_per_pixel != 16 && vi.bits_per_pixel != 32)) { close(fd); return; }
+    if (ui_dim >= 1) { /* faded to black: just clear it (drawing and reading back a 4K frame took ~170 ms) */
+        size_t len = (size_t)fi.line_length * vi.yres;
+        uint8_t *fb = mmap(NULL, len, PROT_WRITE, MAP_SHARED, fd, 0);
+        if (fb != MAP_FAILED) { memset(fb, 0, len); munmap(fb, len); }
+        close(fd);
+        return;
+    }
     draw_frame();
     SDL_Surface *shot = SDL_RenderReadPixels(ren, NULL);
     if (shot) {

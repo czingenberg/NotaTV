@@ -11,8 +11,9 @@ NOTATV_CAMSCAN_HOSTS=127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5):
                    unless the device token from that login is sent; two cameras, live path = the video
   127.0.0.4:20554  something answering on the RTSP port, but no stream (the "no video" path)
   127.0.0.5:28123  Home Assistant: token hatoken, camera.front with access_token, WebSocket camera/stream -> HLS
+MOCK_SNAP_DELAY=<seconds>: every still answers that much later (a slow camera; shows whether the tiles load at once)
 """
-import base64, hashlib, json, socket, struct, sys, threading, urllib.parse
+import base64, hashlib, json, os, socket, struct, sys, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VIDEO = open(sys.argv[1], 'rb').read()
@@ -20,8 +21,12 @@ STILL = open(sys.argv[2], 'rb').read()
 state = {'rtsp': 0, 'tokens': set(), 'sids': set(), 'did': 'dev-notatv-1', 'log': []}
 
 
+T0 = time.time()
+SNAP_DELAY = float(os.environ.get('MOCK_SNAP_DELAY') or 0)
+
+
 def log(*a):
-    print(*a, flush=True)
+    print('%6.2f' % (time.time() - T0), *a, flush=True)
 
 
 class Base(BaseHTTPRequestHandler):
@@ -52,7 +57,8 @@ class Reolink(Base):
         q = urllib.parse.parse_qs(u.query)
         if u.path == '/cgi-bin/api.cgi' and q.get('cmd') == ['Snap']:
             ok = q.get('user') == ['admin'] and q.get('password') == ['secret']
-            log('reolink Snap', 'ok' if ok else 'denied', 'small' if 'width' in q else 'full')
+            log('reolink Snap', q.get('channel', ['?'])[0], 'ok' if ok else 'denied', 'small' if 'width' in q else 'full')
+            time.sleep(SNAP_DELAY)
             return self.send(200, STILL, 'image/jpeg') if ok else self.send(200, [{'cmd': 'Snap', 'code': 1}])
         if u.path == '/flv':
             ok = q.get('user') == ['admin'] and q.get('password') == ['secret']
@@ -165,12 +171,16 @@ class HA(Base):
                                       '#EXTINF:10.0,\nsegment.ts\n#EXT-X-ENDLIST\n', 'application/vnd.apple.mpegurl')
             return self.send(200, VIDEO, 'video/mp2t')
         if u.path.startswith('/api/camera_proxy/'):
+            log('ha still', u.path.rsplit('/', 1)[-1], 'size', q.get('width', ['full'])[0], 'x', q.get('height', ['full'])[0])
+            time.sleep(SNAP_DELAY)
             return self.send(200, STILL, 'image/jpeg') if q.get('token') == ['camtok'] else self.send(401, 'no')
         if self.headers.get('Authorization') != 'Bearer hatoken':
             return self.send(401, 'no')
         if u.path == '/api/':
             return self.send(200, {'message': 'API running.'})
         if u.path == '/api/states':
+            log('ha states')
+            time.sleep(SNAP_DELAY * 2)
             return self.send(200, [{'entity_id': 'camera.front', 'state': 'streaming',
                                     'attributes': {'access_token': 'camtok', 'friendly_name': 'Hoveddoer'}},
                                    {'entity_id': 'camera.back', 'state': 'idle',

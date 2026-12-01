@@ -324,6 +324,16 @@ NOTA_NEW int player_action(void); /* after player_run: the item that stopped pla
 /* The app's sub_search also works without an OpenSubtitles key (its server searches, e.g. Plex/Jellyfin), for the
    next player_run only: the menu then searches instead of saying a key is needed. */
 NOTA_NEW void player_set_sub_keyless(bool on);
+/* Video in the UI (libmpv): drawn by the app like an image, e.g. a camera's popup window - the menus stay on screen
+   (no handing the display to mpv). opts: NULL-terminated mpv options "name=value" (e.g. "rtsp-transport=tcp").
+   vview_state: 0 starting, 1 pictures, -1 ended or failed (then vview_close it). vview_draw fits the video into the
+   box (round corners r) and returns false until there is a picture - draw a still or a spinner meanwhile. No sound. */
+typedef struct VView VView;
+NOTA_NEW VView *vview_open(const char *url, const char *const *opts);
+NOTA_NEW int vview_state(VView *v);
+NOTA_NEW bool vview_draw(VView *v, float x, float y, float w, float h, float r, float alpha);
+NOTA_NEW void vview_close(VView *v);
+void vview_gfx_lost(void); /* the system: the display goes away */
 void drm_reset_hdr(void);
 bool display_hdr_ok(void);                 /* false if the connected display's EDID has no HDR support */
 bool display_known(void);                  /* a display is connected and its EDID could be read */

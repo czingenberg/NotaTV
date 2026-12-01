@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.0.40
+
+> **In short:** Safer updates that can never leave the box without a working system, and Cameras 1.2.0.
+> - Updates: the new version is kept next to the old one and tried once - if it does not start, the box goes back to the old one by itself
+> - Updates: "Undo last update" switches back to the version before in one step, and an update can be larger than before
+> - Cameras: OK on a camera opens it in a window over the other cameras - no black screen, no flicker
+> - Cameras: the pictures come at once and update every second, and the live picture is there almost at once
+
+<!-- tldr:da
+Kort: Sikrere opdateringer, der aldrig kan efterlade boksen uden et system, der virker, og Kameraer 1.2.0.
+- Opdateringer: den nye version lægges ved siden af den gamle og prøves én gang - starter den ikke, går boksen selv tilbage til den gamle
+- Opdateringer: "Fortryd sidste opdatering" skifter tilbage til versionen før i ét skridt, og en opdatering må være større end før
+- Kameraer: OK på et kamera åbner det i et vindue over de andre kameraer - ingen sort skærm, intet flimmer
+- Kameraer: billederne kommer med det samme og opdateres hvert sekund, og live-billedet er der næsten med det samme
+-->
+
+- **A/B system (no new flash needed):** the whole system is now one read-only file on the data partition, with room for
+  two. An update writes the one not in use and starts it once (tryboot); after a minute with the user interface up it
+  is kept. If it does not start, hangs (hardware watchdog) or the power goes during that first start, the box goes back
+  to the version that worked by itself. A box on 1.0.36 or older gets the new updater with this version the old way and
+  switches over at the next update. The old system stays on the system partition as the last way out.
+- New release files: `notatv-rpi4-system.sqfs`, `notatv-rpi4-boot.tar.gz`, `notatv-rpi4-ab.sha256` (the old update
+  package is still made for boxes from before).
+- Kernel: squashfs and overlayfs built in; a kernel panic restarts the box after 10 s.
+- **Cameras 1.2.0** (needs this system version for the window; older systems open the camera full screen as before).
+- System: video can be drawn in the user interface (libmpv) - apps use `vview_open/state/draw/close` (tv.h).
+- System: starting a film or Live TV is about 0.15 s quicker (the console's frame is just cleared).
+
 ## 1.0.36
 
 > **In short:** Cameras 1.1.0 - Synology, Reolink, a network search and a smooth way to open a camera.

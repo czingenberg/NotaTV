@@ -2,6 +2,7 @@
 # NotaTV Pi: grow the data partition (NOTADATA, last partition) to the rest of the drive on first boot (SD or USB)
 [ "$1" = start ] || exit 0
 . /usr/libexec/notatv/lib.sh
+mountpoint -q /data && exit 0 # the A/B system has it mounted already (a box grows it before A/B, at its first start)
 dev=$(data_dev) || exit 0 # only on the system's own disk (never a USB stick with the same label)
 P=${dev##*/}
 [ -e /sys/class/block/$P/partition ] || exit 0

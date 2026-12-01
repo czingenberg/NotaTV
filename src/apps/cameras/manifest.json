@@ -1,6 +1,6 @@
 {
   "id": "cameras",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 2,
   "name": "Cameras",
   "desc": "Live pictures from your cameras and who is at the door",

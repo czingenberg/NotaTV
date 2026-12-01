@@ -54,8 +54,6 @@ msgstr "Vest: Jylland og Fyn. Øst: Sjælland, øerne og Bornholm"
 msgid "The electricity price hour by hour, today and tomorrow"
 msgstr "Elprisen time for time, i dag og i morgen"
 
-
-
 msgid "Full price with VAT: spot price, grid tariff from %s, Energinet's tariffs, electricity tax and your supplier's surcharge"
 msgstr "Samlet pris med moms: spotpris, nettarif fra %s, Energinets tariffer, elafgift og dit elselskabs tillæg"
 
@@ -86,8 +84,6 @@ msgstr "Ikke valgt"
 msgid "None"
 msgstr "Intet"
 
-
-
 msgid "I don't know - show the spot price"
 msgstr "Ved ikke - vis spotprisen"
 
@@ -115,8 +111,6 @@ msgstr "Pris med moms: spotpris, nettarif fra %s, Energinets tariffer og elafgif
 msgid "Spot price with VAT only - choose your grid company at the top to see the full price"
 msgstr "Kun spotpris med moms - vælg dit netselskab øverst for at se den samlede pris"
 
-
-
 msgid "Price area\nWest: Jutland and Funen. East: Zealand, the islands and Bornholm"
 msgstr "Prisområde\nVest: Jylland og Fyn. Øst: Sjælland, øerne og Bornholm"
 
@@ -138,20 +132,17 @@ msgstr "Til"
 msgid "Move app"
 msgstr "Flyt app"
 
-msgid "The price on the home screen and hour by hour"
-msgstr "Prisen på forsiden og time for time"
-
-msgid "The price right now at the top of the home screen - turn it off at the top of the app"
-msgstr "Prisen lige nu øverst på forsiden - slå den fra øverst i appen"
-
-msgid "A line for every krone in the chart, and the arrows show the exact price hour by hour"
-msgstr "En streg for hver krone i grafen, og pilene viser den præcise pris time for time"
-
 msgid "kr/kWh  ·  %s %s-%s"
 msgstr "kr/kWh  ·  %s %s-%s"
 
 msgid "Use the arrows to see the price hour by hour"
 msgstr "Brug pilene for at se prisen time for time"
 
-msgid "The prices are remembered and only fetched every 6 hours, at start and at 13:15"
-msgstr "Priserne huskes og hentes kun hver 6. time, ved start og kl. 13.15"
+msgid "Prices from a second source when the usual one fails"
+msgstr "Priser fra en anden kilde, når den sædvanlige fejler"
+
+msgid "If Energi Data Service fails, the prices come from ElprisAPI instead"
+msgstr "Fejler Energi Data Service, hentes priserne fra ElprisAPI i stedet"
+
+msgid "Your grid company's tariffs are checked against ElprisAPI"
+msgstr "Dit netselskabs tariffer tjekkes mod ElprisAPI"

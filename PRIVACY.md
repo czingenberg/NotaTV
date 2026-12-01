@@ -28,7 +28,7 @@ The box only contacts outside services when you use a feature, with one exceptio
 | Your IPTV provider | Live TV |
 | Your Immich server | Immich, and the screensaver's photos when Immich is signed in |
 | Your Home Assistant (REST API with your access token) | Home Assistant (every 4 s while the app is open; the notification helper every 5 s while it is installed), Cameras |
-| Your RTSP cameras | Cameras (a snapshot every few seconds while the app is open, live on OK) |
+| Your cameras (RTSP, Reolink, Synology, Home Assistant) | Cameras (a still about every second while the app is open; the live picture starts when you press OK on a camera and stops when you close it) |
 | Your Plex and Jellyfin servers | Channels (the whole library, at most every 6 hours, kept in memory only) |
 | raw.githubusercontent.com (libretro-thumbnails) | Retro games: box art by the game's file name |
 | radio-browser.info and the radio stations' own servers | Radio (station lists, logos, the stream) |

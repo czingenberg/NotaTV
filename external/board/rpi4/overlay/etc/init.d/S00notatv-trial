@@ -1,0 +1,24 @@
+#!/bin/sh
+# A/B (docs/plan-ab.md): a new version started once with tryboot keeps the hardware watchdog going until the user
+# interface has run for a minute - then the updater makes the version permanent and writes /run/notatv/ab-ok. Not
+# there after 4 minutes: restart. The tryboot flag is gone by then, so the box goes back to the version that worked.
+# A hang restarts it as well (the watchdog is no longer fed). The initramfs started the watchdog; until this script
+# opens it, the kernel feeds it for at most watchdog.open_timeout seconds (cmdline.txt of the set).
+[ "$1" = start ] || exit 0
+grep -q 'notatv\.sys=' /proc/cmdline || exit 0
+[ "$(od -An -tx1 /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d ' \n')" = 00000001 ] ||
+	grep -q 'notatv\.test_tryboot=1' /proc/cmdline || exit 0
+[ -f /data/system/try ] || exit 0 # (an overclock test also starts with tryboot - not ours)
+[ -c /dev/watchdog ] || exit 0
+(
+	exec 3> /dev/watchdog || exit 0
+	t=0
+	while [ $t -lt 240 ]; do
+		[ -e /run/notatv/ab-ok ] && { printf V >&3; exit 0; }
+		printf . >&3
+		sleep 5; t=$((t + 5))
+	done
+	echo "[$(date +%T)] update: the new version did not get going in 4 minutes - restarting (back to the one that worked)" >> /tmp/notatv.log
+	sync; reboot
+) < /dev/null > /dev/null 2>&1 &
+exit 0

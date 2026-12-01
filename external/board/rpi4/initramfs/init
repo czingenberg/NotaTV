@@ -1,0 +1,144 @@
+#!/bin/sh
+# NotaTV initramfs (A/B system, STATUS A2, docs/plan-ab.md).
+# Starts system a or b - /data/system/<x>.sqfs, read-only, with a writable layer on top - and never leaves the box
+# without a system: anything wrong goes back to what worked.
+#
+# The kernel set that loaded us decides the system: its cmdline.txt says notatv.sys=a|b (the updater writes it;
+# os_prefix makes the firmware read cmdline.txt and this file from the set). The set in the root of the boot
+# partition belongs to a, the one in nota-b/ to b.
+#
+# When something is wrong:
+# - tried once with tryboot (a new update): restart - the tryboot flag is gone, so the firmware loads the set that
+#   worked, with its own system
+# - otherwise: switch notatv-slot.txt to the other set (when it is complete) and restart; at most twice in a row
+#   (notatv-heal on the boot partition, cleared by the updater once the user interface has run for a minute)
+# - and last: the old system on the system partition (partition 2), as before A/B
+#
+# Test hooks (scripts/ab-test, QEMU on the PC): notatv.test_tryboot=1 acts as a tryboot start.
+export PATH=/bin:/sbin
+
+mkdir -p /dev /proc /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec < /dev/console > /dev/console 2>&1
+
+say() { echo "NotaTV: $*"; echo "<3>notatv-initramfs: $*" > /dev/kmsg 2>/dev/null; }
+arg() { for a in $(cat /proc/cmdline); do case "$a" in "$1="*) echo "${a#*=}"; return 0 ;; esac; done; return 1; }
+
+SYS=$(arg notatv.sys)
+case "$SYS" in a) SET= ; OSYS=b; OSET=nota-b/ ;; b) SET=nota-b/; OSYS=a; OSET= ;; *) SYS= ;; esac
+TRY=
+[ "$(od -An -tx1 /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d ' \n')" = 00000001 ] && TRY=1
+[ "$(arg notatv.test_tryboot)" = 1 ] && TRY=1
+
+# the system disk: the one with the disk id from root=PARTUUID=<id>-02 (never a USB stick that only has the
+# right labels); partitions 1 boot, 2 the old system, 3 data
+RP=$(arg root); ID=${RP#PARTUUID=}; ID=${ID%-*}
+LE=$(echo "$ID" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/' | tr A-F a-f)
+find_disk() {
+	for b in /sys/block/*; do
+		d=${b##*/}
+		case "$d" in loop*|ram*|zram*|mmcblk*boot*) continue ;; esac
+		[ "$(dd if=/dev/$d bs=1 skip=440 count=4 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "$LE" ] && { echo "$d"; return 0; }
+	done
+	return 1
+}
+part() {
+	for p in /sys/block/$1/*/partition; do
+		[ "$(cat "$p" 2>/dev/null)" = "$2" ] || continue
+		x=${p%/partition}; echo "/dev/${x##*/}"; return 0
+	done
+	return 1
+}
+
+mkdir -p /data /boot /lower /layer /newroot
+DISK=
+i=0
+while [ $i -lt 150 ]; do # up to 30 s: a USB disk takes a while
+	DISK=$(find_disk) && break
+	sleep 0.2; i=$((i + 1))
+done
+
+# the old system on partition 2, as before A/B (the last way out)
+old_system() {
+	say "starting the old system on the system partition"
+	umount /newroot /lower /layer /data /boot 2>/dev/null
+	P=$(part "$DISK" 2) && mount -t ext4 -o rw "$P" /newroot && [ -x /newroot/sbin/init ] && go /newroot
+	say "the old system could not be started either - restarting in 30 s"
+	sleep 30; reboot -f
+}
+# the slot file as the updater writes it (update: slot_text), always 128 bytes
+slot_text() {
+	{ if [ -n "$1" ]; then printf 'os_prefix=%s\n' "$1"; else printf '# kernel set: the root of the boot partition\n'; fi
+	  [ "$2" = ab ] && printf 'initramfs notatv-initrd.img followkernel\n'
+	  printf '# written by the NotaTV updater - do not edit\n'; } | awk '{ s = s $0 "\n" } END { printf "%s", s; for (i = length(s); i < 127; i++) printf "#"; printf "\n" }'
+}
+# a system file the updater finished: <x>.sqfs and <x>.ok with its size
+sys_ok() {
+	f=/data/system/$1.sqfs
+	[ -f "$f" ] && [ -f /data/system/$1.ok ] || return 1
+	[ "$(ls -ln "$f" | awk '{ print $5 }')" = "$(awk '{ print $1; exit }' /data/system/$1.ok)" ]
+}
+rescue() {
+	say "$1"
+	if [ -n "$TRY" ]; then
+		say "the new version did not start - going back to the one that worked"
+		sync; sleep 5; reboot -f
+	fi
+	if [ -n "$DISK" ] && B=$(part "$DISK" 1) && mount -t vfat "$B" /boot 2>/dev/null; then
+		n=$(cat /boot/notatv-heal 2>/dev/null | tr -cd 0-9); n=${n:-0}
+		if [ "$n" -lt 2 ] && [ -s "/boot/${OSET}Image" ] && [ -n "$SYS" ]; then
+			# the other set: with its system (A/B), or the old system partition it belongs to (before A/B)
+			mode=legacy
+			{ [ -s "/boot/${OSET}notatv-initrd.img" ] && sys_ok $OSYS; } && mode=ab
+			if [ $mode = ab ] || [ -z "$(ls /data/system/$OSYS.ok 2>/dev/null)" ]; then
+				echo $((n + 1)) > /boot/notatv-heal
+				slot_text "$OSET" $mode > /boot/notatv-slot.txt.new && mv -f /boot/notatv-slot.txt.new /boot/notatv-slot.txt
+				sync; umount /boot
+				say "switching to the other version ($mode) - restarting"
+				sleep 3; reboot -f
+			fi
+		fi
+		umount /boot
+	fi
+	old_system
+}
+go() {
+	mount --move /dev "$1/dev" 2>/dev/null
+	umount /proc /sys 2>/dev/null
+	exec switch_root "$1" /sbin/init
+}
+
+[ -n "$DISK" ] || rescue "the system disk was not found"
+[ -n "$SYS" ] || rescue "no system named on the command line"
+D=$(part "$DISK" 3) || rescue "the data partition was not found"
+# after a power cut: repair what the journal cannot (as S05notatv did before A/B)
+e2fsck -p "$D" >/dev/null 2>&1; [ $? -ge 4 ] && say "e2fsck found errors it could not fix on $D"
+mount -t ext4 -o noatime "$D" /data || rescue "the data partition could not be mounted"
+sys_ok $SYS || rescue "system $SYS is missing or incomplete"
+mount -t squashfs -o ro,loop /data/system/$SYS.sqfs /lower || rescue "system $SYS could not be opened"
+[ -x /lower/sbin/init ] && [ -f /lower/etc/notatv-release ] || { umount /lower; rescue "system $SYS is damaged"; }
+
+# the layer on top: in RAM (gone at the next start), in developer mode on /data (files put on over SSH stay
+# until the next update of this system)
+if grep -q '^ssh_enabled=1$' /data/notatv/notatv.conf 2>/dev/null; then
+	L=/data/system/dev-$SYS
+else
+	mount -t tmpfs -o mode=755,size=128m tmpfs /layer; L=/layer
+fi
+mkdir -p $L/upper $L/work
+mount -t overlay overlay -o lowerdir=/lower,upperdir=$L/upper,workdir=$L/work /newroot ||
+	{ umount /lower; rescue "system $SYS could not be put together"; }
+mkdir -p /newroot/data
+echo "$SYS" > /data/system/booted
+# a tryboot start of an update (not an overclock test, which also uses tryboot): the hardware watchdog runs from
+# here - the kernel feeds it for watchdog.open_timeout seconds, then the new system's S00notatv-trial takes it over
+# and keeps it going until the user interface has run (or gives up and restarts, which goes back)
+WD=
+[ -n "$TRY" ] && [ -f /data/system/try ] && WD=1
+mount --move /data /newroot/data || rescue "the data partition could not be moved"
+if [ -n "$WD" ] && [ -c /dev/watchdog ]; then
+	exec 3> /dev/watchdog && printf . >&3 && exec 3>&-
+fi
+go /newroot

@@ -39,6 +39,7 @@ typedef struct {
     CamKind kind;
     char shown[600], next[600]; /* still shown, and the one loading (no blank flash between them) */
     double next_at;
+    bool fetching;            /* others: a still is being fetched for it right now */
 } Cam;
 
 typedef struct {
@@ -192,7 +193,9 @@ static void list_done(void *arg) {
             for (int k = 0; k < v->n; k++)
                 if (j->c[i].kind == v->c[k].kind && !strcmp(j->c[i].id, v->c[k].id)) {
                     memcpy(j->c[i].shown, v->c[k].shown, sizeof j->c[i].shown);
+                    memcpy(j->c[i].next, v->c[k].next, sizeof j->c[i].next);
                     j->c[i].next_at = v->c[k].next_at;
+                    j->c[i].fetching = v->c[k].fetching;
                 }
         memcpy(v->c, j->c, sizeof j->c[0] * j->n);
         v->n = j->n;
@@ -208,43 +211,84 @@ static void load_list(Cams *v) {
     syno_load();
     j->n = own_cams(j->c, MAXC);
     for (int i = 0; i < j->n; i++) if (j->c[i].kind == K_HA) j->want_ha = true;
+    if (!v->n && j->n) {
+        /* show the tiles at once: the others' stills start now, Home Assistant's when its tokens are in
+           (/api/states can take a while on a big Home Assistant) */
+        memcpy(v->c, j->c, sizeof j->c[0] * j->n);
+        v->n = j->n;
+        v->sel = 0;
+        v->loading = false;
+    }
     job_submit_q(JQ_SLOW, list_work, list_done, j);
 }
 
 /* ---------- stills ---------- */
-static char *ha_snap(const Cam *c) {
-    const HomeAssistantIface *h = ha();
-    if (!h) return NULL;
+/* w x h: the box it is shown in (UI pixels). Home Assistant scales the JPEG down itself (to the nearest size at least
+   this big), so a 2560x1440 camera does not mean a big download and a slow decode + upload on the Pi */
+static char *ha_snap(const Cam *c, int w, int h) {
+    const HomeAssistantIface *hi = ha();
+    if (!hi) return NULL;
+    float sc = gfx_scale() > 0 ? gfx_scale() : 1;
     char *tok = url_encode(c->token);
-    char *u = str_printf("%s/api/camera_proxy/%s?token=%s&n=%ld", h->base(), c->id, tok, (long)time(NULL));
+    char *u = str_printf("%s/api/camera_proxy/%s?token=%s&width=%d&height=%d&n=%ld", hi->base(), c->id, tok,
+                         (int)(w * sc), (int)(h * sc), (long)time(NULL));
     free(tok);
     return u;
 }
 
-/* the others: one job per lane - HTTP stills (Reolink Snap, Synology) and frames taken with ffmpeg */
+/* the others: every camera fetches its own still in its own thread (before: one HTTP still and one ffmpeg frame at
+   a time for all cameras, so with 6 cameras the last tile came many seconds after the first). Capped, so the Pi
+   does not run many ffmpeg's at once */
+#define SNAP_MAX_HTTP 6
+#define SNAP_MAX_FFMPEG 3
+#define SNAP_EVERY 1.0 /* seconds between a camera's stills in the grid */
 typedef struct { char id[512], src[512], out[96]; CamKind kind; bool http; SynoAcc acc; } SnapJob;
 static unsigned snap_n;
-static bool lane_busy[2];
-static void snap_work(void *arg) {
-    SnapJob *j = arg;
-    if (j->kind == K_SYNO) { syno_snapshot(&j->acc, j->id, j->out); return; }
-    if (j->http) { lan_fetch_jpeg(j->src, j->out, 8); return; }
-    /* one frame, small (the grid shows it 552 wide); no shell, so a password in the address stays out of ps */
-    bool rtsp = !strncmp(j->src, "rtsp", 4);
-    const char *argv[] = {"timeout", "15", "ffmpeg", "-nostdin", "-loglevel", "error", rtsp ? "-rtsp_transport" : "-nostdin",
-                          rtsp ? "tcp" : "-nostdin", "-timeout", "5000000", "-i", j->src, "-frames:v", "1", "-vf", "scale=640:-2",
-                          "-y", j->out, NULL};
+static int snap_running[2]; /* [0] ffmpeg, [1] HTTP - only touched on the main thread */
+static bool ffmpeg_frame(const char *src, const char *out, bool quick) {
+    /* one frame, small (the grid shows it 552 wide); no shell, so a password in the address stays out of ps.
+       quick: read only a little of the stream before decoding (most cameras send the codec details at once) */
+    bool rtsp = !strncmp(src, "rtsp", 4);
+    const char *argv[32];
+    int n = 0;
+    argv[n++] = "timeout"; argv[n++] = quick ? "8" : "15";
+    argv[n++] = "ffmpeg"; argv[n++] = "-nostdin"; argv[n++] = "-loglevel"; argv[n++] = "error";
+    if (rtsp) { argv[n++] = "-rtsp_transport"; argv[n++] = "tcp"; }
+    if (quick) { argv[n++] = "-probesize"; argv[n++] = "262144"; argv[n++] = "-analyzeduration"; argv[n++] = "500000"; }
+    argv[n++] = "-timeout"; argv[n++] = "5000000";
+    argv[n++] = "-i"; argv[n++] = src;
+    argv[n++] = "-an"; argv[n++] = "-frames:v"; argv[n++] = "1"; argv[n++] = "-vf"; argv[n++] = "scale=640:-2";
+    argv[n++] = "-y"; argv[n++] = out;
+    argv[n] = NULL;
+    unlink(out);
     free(run_capture_argv(argv));
+    return access(out, R_OK) == 0;
+}
+static void snap_done(void *arg);
+static int snap_thread(void *arg) {
+    SnapJob *j = arg;
+    if (j->kind == K_SYNO) syno_snapshot(&j->acc, j->id, j->out);
+    else if (j->http) lan_fetch_jpeg(j->src, j->out, 8);
+    else if (!ffmpeg_frame(j->src, j->out, true)) ffmpeg_frame(j->src, j->out, false);
+    job_submit_q(JQ_FAST, NULL, snap_done, j); /* snap_done runs on the main thread */
+    return 0;
 }
 static void snap_done(void *arg) {
     SnapJob *j = arg;
-    lane_busy[j->http] = false;
+    snap_running[j->http]--;
     Cams *v = live;
     bool used = false;
     for (int i = 0; v && i < v->n; i++)
-        if (v->c[i].kind == j->kind && !strcmp(v->c[i].id, j->id) && access(j->out, R_OK) == 0 && !v->c[i].next[0]) {
-            snprintf(v->c[i].next, sizeof v->c[i].next, "%s", j->out);
-            used = true;
+        if (v->c[i].kind == j->kind && !strcmp(v->c[i].id, j->id)) {
+            Cam *c = &v->c[i];
+            c->fetching = false;
+            /* the next one 1 s after this one is in (counted from now, so a slow camera is not asked again while
+               it is still answering) */
+            c->next_at = app_time() + SNAP_EVERY;
+            if (access(j->out, R_OK) == 0 && !c->next[0]) {
+                snprintf(c->next, sizeof c->next, "%s", j->out);
+                used = true;
+            }
             break;
         }
     if (!used) unlink(j->out);
@@ -266,16 +310,16 @@ static void refresh_snaps(Cams *v) {
             } else if (st == IMG_FAILED) { if (c->kind != K_HA) unlink(c->next); c->next[0] = 0; }
             continue;
         }
-        if (now < c->next_at) continue;
+        if (now < c->next_at || c->fetching) continue;
         if (c->kind == K_HA) {
-            char *u = ha_snap(c);
+            if (!c->token[0]) continue; /* its access token comes with the list */
+            char *u = ha_snap(c, TW, TH);
             if (u) { snprintf(c->next, sizeof c->next, "%s", u); free(u); }
-            c->next_at = now + 3;
+            c->next_at = now + SNAP_EVERY;
             continue;
         }
         bool http = c->kind == K_SYNO || !strncmp(c->snap, "http", 4);
-        if (lane_busy[http]) continue;
-        lane_busy[http] = true;
+        if (snap_running[http] >= (http ? SNAP_MAX_HTTP : SNAP_MAX_FFMPEG)) continue;
         SnapJob *j = xcalloc(1, sizeof *j);
         snprintf(j->id, sizeof j->id, "%s", c->id);
         snprintf(j->src, sizeof j->src, "%s", c->snap[0] ? c->snap : c->id);
@@ -283,52 +327,157 @@ static void refresh_snaps(Cams *v) {
         j->kind = c->kind;
         j->http = http;
         if (c->kind == K_SYNO) j->acc = g_syno;
-        job_submit_q(JQ_SLOW, snap_work, snap_done, j);
-        c->next_at = now + (http ? 2 : 6);
+        SDL_Thread *th = SDL_CreateThread(snap_thread, "camsnap", j);
+        if (!th) { explicit_bzero(j, sizeof *j); free(j); c->next_at = now + 2; continue; }
+        SDL_DetachThread(th);
+        snap_running[http]++;
+        c->fetching = true;
     }
 }
 
-/* ---------- live ---------- */
-static void play_url(const char *name, const char *url, int how) { /* how: 0 = RTSP/HTTP stream, 1 = MJPEG, 2 = HLS */
+/* ---------- live ----------
+ * A NotaTV with vview (video in the UI): the camera opens as a popup window over the grid - the tile grows into a box
+ * with the latest still, the live picture fades in over it, Back shrinks it into the tile again. The menus stay on
+ * screen the whole time. An older NotaTV: the tile grows to full screen and mpv shows the camera (as in 1.1). */
+#define POP_W 1280
+#define POP_H 720
+#define POP_X ((UI_W - POP_W) / 2)
+#define POP_Y 130
+#define POP_R 24
+#define POP_GROW 0.32
+typedef enum { HOW_RTSP, HOW_MJPEG, HOW_HLS } LiveHow;
+typedef struct {
+    Cam c;
+    double t0, t_end, t_pic; /* opened, the closing shrink began, the first live picture */
+    bool started, finished;
+    bool inui;               /* vview: the popup window */
+    VView *vv;
+    bool wait_pre;           /* the early start's address is still being fetched: it comes to this view */
+    float tx, ty;            /* the tile it grew out of */
+} View;
+static Screen *view_scr;
+static void view_close(void) {
+    View *v = view_scr ? view_scr->st : NULL;
+    if (!v || v->finished) return;
+    v->finished = true;
+    v->t_end = app_time();
+}
+
+static void play_url(const char *name, const char *url, LiveHow how) {
     static const char *rtsp_extra[] = {"--profile=low-latency", "--rtsp-transport=tcp", "--untimed", "--cache=no", NULL};
     static const char *mjpeg_extra[] = {"--profile=low-latency", "--untimed", "--cache=no", "--demuxer-lavf-format=mpjpeg", NULL};
     PlayRequest rq = {0};
     rq.url = url;
     rq.title = name;
     rq.is_live = true;
-    rq.extra = how == 1 ? mjpeg_extra : how == 0 ? rtsp_extra : NULL;
+    rq.media_hdr = 1; /* cameras are SDR: the player need not probe the stream first ("Loading…" for a second or two) */
+    rq.extra = how == HOW_MJPEG ? mjpeg_extra : how == HOW_RTSP ? rtsp_extra : NULL;
     /* an older NotaTV shows Live TV's last channel banner over every live playback: not ours */
     unlink("/tmp/notatv-chan.json");
     player_run(&rq);
 }
+static VView *vv_open(const char *url, LiveHow how) {
+    static const char *rtsp_o[] = {"profile=low-latency", "rtsp-transport=tcp", "untimed=yes", "cache=no", NULL};
+    static const char *mjpeg_o[] = {"profile=low-latency", "untimed=yes", "cache=no", "demuxer-lavf-format=mpjpeg", NULL};
+    /* Home Assistant's HLS: start at the live edge (ffmpeg starts 3 segments back by default - seconds of waiting
+       for pictures that are old anyway) */
+    static const char *hls_o[] = {"profile=low-latency", "cache=no", "demuxer-lavf-o=live_start_index=-1", NULL};
+    return vview_open(url, how == HOW_MJPEG ? mjpeg_o : how == HOW_RTSP ? rtsp_o : hls_o);
+}
 
-typedef struct { char name[96], id[512], token[96], base[512], hatok[400], *url; CamKind kind; SynoAcc acc; unsigned gen; } LiveJob;
+/* Started early: OK on a camera opens its menu and connects at once (most choose Watch live), so the picture is
+ * (nearly) there when the popup opens. While the menu is up it is drawn invisibly, so its pictures keep flowing
+ * instead of piling up (a live picture behind time). Any other choice closes it. */
+static struct {
+    VView *vv;
+    CamKind kind;
+    char id[512];
+    unsigned gen;  /* counted up when it is dropped: a job for an older one is ignored */
+    bool on;       /* started for this camera (vv may still come from a job) */
+} pre;
+static void pre_cancel(void) {
+    if (pre.vv) vview_close(pre.vv);
+    pre.vv = NULL;
+    pre.on = false;
+    pre.gen++;
+    explicit_bzero(pre.id, sizeof pre.id);
+}
+
+/* the address is known: in the popup window, or (older NotaTV) full screen in mpv until Back */
+static void show_url(const char *name, const char *url, LiveHow how) {
+    View *v = view_scr ? view_scr->st : NULL;
+    if (v && v->inui) {
+        v->vv = vv_open(url, how);
+        if (!v->vv) { app_toast(T("Could not show the camera")); view_close(); }
+        return;
+    }
+    play_url(name, url, how);
+    view_close();
+}
+
+typedef struct {
+    char name[96], id[512], token[96], base[512], hatok[400], *url;
+    CamKind kind;
+    SynoAcc acc;
+    unsigned gen, pgen;
+    bool pre; /* started early from the menu (pre) */
+} LiveJob;
 static void live_work(void *arg) {
     LiveJob *j = arg;
     if (j->kind == K_HA) j->url = ha_hls_url(j->base, j->hatok, j->id);
     else if (j->kind == K_SYNO) j->url = syno_live_url(&j->acc, j->id);
 }
-static void view_close(void);
+/* an early start's address came: to the popup if it is open by now (and waits for it), else kept in pre */
+static void pre_ready(const char *url, LiveHow how) {
+    View *v = view_scr ? view_scr->st : NULL;
+    if (v && v->inui && v->wait_pre) {
+        v->wait_pre = false;
+        pre.on = false;
+        show_url(v->c.name, url, how);
+        return;
+    }
+    pre.vv = vv_open(url, how);
+    if (!pre.vv) pre.on = false;
+}
 static void live_done(void *arg) {
     LiveJob *j = arg;
-    bool mine = j->gen == busy_gen; /* Back in the opening view drops it */
-    if (mine && j->url) play_url(j->name, j->url, j->kind == K_HA ? 2 : 0);
+    if (j->pre) {
+        if (j->pgen == pre.gen && pre.on) {
+            if (j->url) pre_ready(j->url, j->kind == K_HA ? HOW_HLS : HOW_RTSP);
+            else if (j->kind == K_HA && ha()) {
+                char *tok = url_encode(j->token), *u = str_printf("%s/api/camera_proxy_stream/%s?token=%s", ha()->base(), j->id, tok);
+                pre_ready(u, HOW_MJPEG);
+                explicit_bzero(u, strlen(u));
+                free(tok);
+                free(u);
+            } else {
+                View *v = view_scr ? view_scr->st : NULL;
+                if (v && v->wait_pre) { app_toast(T("Could not get the live picture from Synology")); view_close(); }
+                pre.on = false;
+            }
+        }
+        if (j->url) { explicit_bzero(j->url, strlen(j->url)); free(j->url); }
+        explicit_bzero(j, sizeof *j);
+        free(j);
+        return;
+    }
+    bool mine = j->gen == busy_gen && view_scr; /* Back in the opening view drops it */
+    if (mine && j->url) show_url(j->name, j->url, j->kind == K_HA ? HOW_HLS : HOW_RTSP);
     else if (mine && j->kind == K_HA) { /* no stream in Home Assistant for this camera: its MJPEG */
         const HomeAssistantIface *h = ha();
         if (h) {
             char *tok = url_encode(j->token), *u = str_printf("%s/api/camera_proxy_stream/%s?token=%s", h->base(), j->id, tok);
-            play_url(j->name, u, 1);
+            show_url(j->name, u, HOW_MJPEG);
+            explicit_bzero(u, strlen(u));
             free(tok);
             free(u);
-        }
-    } else if (mine) app_toast(T("Could not get the live picture from Synology"));
-    if (mine) view_close();
+        } else view_close();
+    } else if (mine) { app_toast(T("Could not get the live picture from Synology")); view_close(); }
     if (j->url) { explicit_bzero(j->url, strlen(j->url)); free(j->url); }
     explicit_bzero(j, sizeof *j);
     free(j);
 }
-static void play_live(const Cam *c) {
-    if (c->kind == K_RTSP || c->kind == K_REOLINK) { play_url(c->name, c->id, 0); view_close(); return; }
+static LiveJob *live_job(const Cam *c) {
     LiveJob *j = xcalloc(1, sizeof *j);
     snprintf(j->name, sizeof j->name, "%s", c->name);
     snprintf(j->id, sizeof j->id, "%s", c->id);
@@ -337,20 +486,42 @@ static void play_live(const Cam *c) {
     j->gen = busy_gen;
     if (c->kind == K_HA) {
         const HomeAssistantIface *h = ha();
-        if (!h) { free(j); view_close(); return; }
+        if (!h) { free(j); return NULL; }
         snprintf(j->base, sizeof j->base, "%s", h->base());
         /* the Home Assistant app's access token (the REST interface has no WebSocket) */
         snprintf(j->hatok, sizeof j->hatok, "%s", cfg_get("ha_token", ""));
     } else j->acc = g_syno;
+    return j;
+}
+/* OK on a camera: connect while its menu is up (a NotaTV with vview only) */
+static void pre_start(const Cam *c) {
+    pre_cancel();
+    if (!vview_open) return;
+    pre.on = true;
+    pre.kind = c->kind;
+    snprintf(pre.id, sizeof pre.id, "%s", c->id);
+    if (c->kind == K_RTSP || c->kind == K_REOLINK) {
+        pre.vv = vv_open(c->id, HOW_RTSP);
+        if (!pre.vv) pre.on = false;
+        return;
+    }
+    LiveJob *j = live_job(c);
+    if (!j) { pre.on = false; return; }
+    j->pre = true;
+    j->pgen = pre.gen;
+    job_submit_q(JQ_SLOW, live_work, live_done, j);
+}
+static void play_live(const Cam *c) {
+    if (c->kind == K_RTSP || c->kind == K_REOLINK) { show_url(c->name, c->id, HOW_RTSP); return; }
+    LiveJob *j = live_job(c);
+    if (!j) { view_close(); return; }
     job_submit_q(JQ_SLOW, live_work, live_done, j);
 }
 
-/* ---------- opening a camera: its tile grows to full screen with the latest still, then the live picture ----------
- * The still is also handed to mpv's OSD script (/tmp/notatv-cover.json), which shows it until the first video frame,
- * so the picture never goes black in between. When the picture ends, the view shrinks back into the tile. */
-typedef struct { Cam c; double t0; bool started, finished; } View;
-static Screen *view_scr;
-static void view_close(void) { if (view_scr) ((View *)view_scr->st)->finished = true; }
+/* ---------- the opening view ---------- */
+static void cams_draw(Screen *s);
+static const char *source_name(CamKind k);
+/* an older NotaTV: the still goes to mpv's OSD script (/tmp/notatv-cover.json), shown until the first video frame */
 static void cover_write(const Cam *c) {
     unlink("/tmp/notatv-cover.json");
     int w = 0, h = 0;
@@ -360,31 +531,83 @@ static void cover_write(const Cam *c) {
     fprintf(f, "{\"file\":\"/tmp/notatv-cover.bgra\",\"w\":%d,\"h\":%d}", w, h);
     fclose(f);
 }
+static float ease(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1 - (1 - t) * (1 - t) * (1 - t); }
 static void view_draw(Screen *s) {
     View *v = s->st;
-    fill_rrect(0, 0, UI_W, UI_H, 0, RGB(0, 0, 0));
-    bool img = v->c.shown[0] && img_draw_cover(img_get(v->c.shown), 0, 0, UI_W, UI_H, 0, 1);
-    if (!v->finished && (!img || app_time() - v->t0 > 1.5)) draw_spinner(UI_W / 2, UI_H / 2, 34, RGBA(255, 255, 255, 220));
+    if (!v->inui) { /* an older NotaTV: full screen */
+        fill_rrect(0, 0, UI_W, UI_H, 0, RGB(0, 0, 0));
+        bool img = v->c.shown[0] && img_draw_cover(img_get(v->c.shown), 0, 0, UI_W, UI_H, 0, 1);
+        if (!v->finished && (!img || app_time() - v->t0 > 1.5)) draw_spinner(UI_W / 2, UI_H / 2, 34, RGBA(255, 255, 255, 220));
+        return;
+    }
+    /* the grid as it is (its stills keep coming), dimmed, with the box growing out of the tile or shrinking back */
+    if (live) { Screen g = {.st = live}; cams_draw(&g); }
+    double now = app_time();
+    float p = v->finished ? 1 - ease((float)((now - v->t_end) / POP_GROW)) : ease((float)((now - v->t0) / POP_GROW));
+    fill_rrect(0, 0, UI_W, UI_H, 0, RGBA(0, 0, 0, (uint8_t)(195 * p)));
+    float x = v->tx + (POP_X - v->tx) * p, y = v->ty + (POP_Y - v->ty) * p;
+    float w = TW + (POP_W - TW) * p, h = TH + (POP_H - TH) * p, r = 16 + (POP_R - 16) * p;
+    draw_shadow(x, y, w, h, r, 40, p);
+    fill_rrect(x, y, w, h, r, RGB(0, 0, 0));
+    /* the still, fitted as the video is: the live picture fades in over it (and the still out, should the shapes
+       differ a little) */
+    float a = v->t_pic > 0 && !v->finished ? ease((float)((now - v->t_pic) / 0.25)) : 0;
+    bool img = v->c.shown[0] && img_draw(img_get(v->c.shown), x, y, w, h, r, 1 - a);
+    bool pic = false;
+    if (v->vv && !v->finished) {
+        pic = vview_draw(v->vv, x, y, w, h, r, a);
+        if (pic && v->t_pic <= 0) v->t_pic = now;
+    }
+    text_draw_clip(F_SEMI, 32, POP_X, POP_Y + POP_H + 26, POP_W, RGBA(255, 255, 255, (uint8_t)(255 * p)), AL_LEFT, v->c.name);
+    char sub[128];
+    snprintf(sub, sizeof sub, "%s%s%s", source_name(v->c.kind), v->c.info[0] ? " · " : "", v->c.info);
+    text_draw_clip(F_REG, 22, POP_X, POP_Y + POP_H + 68, POP_W, RGBA(255, 255, 255, (uint8_t)(150 * p)), AL_LEFT, sub);
+    if (!v->finished && !pic && (!img || now - v->t0 > 1.5)) draw_spinner(x + w / 2, y + h / 2, 34, RGBA(255, 255, 255, 220));
 }
 static void view_update(Screen *s, float dt) {
     View *v = s->st;
-    if (v->finished) { app_pop(); return; } /* (after the picture, or when it could not be opened) */
-    if (!v->started && app_time() - v->t0 > 0.42) { /* the grow animation is done: now the picture */
+    if (!v->inui) {
+        if (v->finished) { app_pop(); return; } /* (after the picture, or when it could not be opened) */
+        if (!v->started && app_time() - v->t0 > 0.42) { /* the grow animation is done: now the picture */
+            v->started = true;
+            cover_write(&v->c);
+            play_live(&v->c);
+        }
+        return;
+    }
+    if (v->finished) {
+        if (v->vv) { vview_close(v->vv); v->vv = NULL; } /* (shrinks with the still) */
+        if (app_time() - v->t_end >= POP_GROW) app_pop();
+        return;
+    }
+    if (!v->started) { /* the stream started from the menu (pre), else now - it connects while the box grows */
         v->started = true;
-        cover_write(&v->c);
-        play_live(&v->c);
+        if (pre.on && pre.kind == v->c.kind && !strcmp(pre.id, v->c.id)) {
+            if (pre.vv) { v->vv = pre.vv; pre.vv = NULL; pre.on = false; }
+            else v->wait_pre = true; /* its address comes from a job (pre_ready) */
+        } else {
+            pre_cancel();
+            play_live(&v->c);
+        }
+    }
+    if (v->vv && vview_state(v->vv) < 0) { /* it ended or could not be played */
+        if (v->t_pic <= 0) app_toast(T("Could not show the camera"));
+        view_close();
     }
 }
 static bool view_input(Screen *s, const InputEvent *ev) {
-    if (ev->a == A_BACK) { busy_gen++; app_pop(); }
+    if (ev->a == A_BACK) { busy_gen++; view_close(); }
     return true;
 }
 static void view_destroy(Screen *s) {
+    View *v = s->st;
     if (view_scr == s) view_scr = NULL;
+    if (v->vv) vview_close(v->vv);
+    if (v->wait_pre) pre_cancel();
     unlink("/tmp/notatv-cover.json");
     unlink("/tmp/notatv-cover.bgra");
-    explicit_bzero(s->st, sizeof(View));
-    free(s->st);
+    explicit_bzero(v, sizeof *v);
+    free(v);
     free(s);
 }
 static void view_open(Cams *g, int i) {
@@ -392,6 +615,9 @@ static void view_open(Cams *g, int i) {
     View *v = xcalloc(1, sizeof *v);
     v->c = g->c[i];
     v->t0 = app_time();
+    v->inui = vview_open != NULL;
+    v->tx = 96 + (i % COLS) * (TW + GAP); /* the tile's place in the grid (as cams_draw puts it) */
+    v->ty = 230 + (i / COLS) * PITCH - g->scroll;
     Screen *s = xcalloc(1, sizeof *s);
     s->name = "cameras-view";
     s->st = v;
@@ -400,9 +626,11 @@ static void view_open(Cams *g, int i) {
     s->input = view_input;
     s->destroy = view_destroy;
     view_scr = s;
-    if (app_set_origin) /* the tile's place in the grid (as cams_draw puts it) */
-        app_set_origin(96 + (i % COLS) * (TW + GAP), 230 + (i / COLS) * PITCH - g->scroll, TW, TH, 16);
-    else v->t0 -= 1; /* an older NotaTV: no growing, straight to the picture */
+    /* popup: the box grows in view_draw over the grid, so the system's opening must not zoom (a doubled grid) */
+    if (app_set_origin) {
+        if (v->inui) app_set_origin(0, 0, UI_W, UI_H, 0);
+        else app_set_origin(v->tx, v->ty, TW, TH, 16);
+    } else v->t0 -= 1; /* an older NotaTV: no growing, straight to the picture */
     app_push(s);
 }
 
@@ -925,6 +1153,7 @@ static void disconnect_cb(void *ud, bool yes) {
     reload();
 }
 static void options_chosen(void *ud, int idx) {
+    if (idx != 0) pre_cancel(); /* not Watch live (or Back): the early start is not needed */
     if (idx-- == 0) { if (live) for (int i = 0; i < live->n; i++) if (live->c[i].kind == opt_cam.kind && !strcmp(live->c[i].id, opt_cam.id)) view_open(live, i); }
     else if (idx == 0) keyboard_open(T("Camera name"), opt_cam.name, false, rename_done, NULL);
     else if (idx == 1) {
@@ -937,6 +1166,7 @@ static void options_chosen(void *ud, int idx) {
 }
 static void options_open(const Cam *c) {
     opt_cam = *c;
+    pre_start(c);
     const char *items[] = {T("Watch live"), T("Rename"), T("Remove camera"), T("Disconnect Synology")};
     choice_open(c->name, items, c->kind == K_SYNO ? 4 : 3, 0, options_chosen, NULL);
 }
@@ -1009,7 +1239,7 @@ static void bell_overlay(void) {
         Cam c = {0};
         snprintf(c.id, sizeof c.id, "%s", cfg_get("cam_bell_cam", ""));
         for (int i = 0; i < n_cam; i++) if (!strcmp(cam_opts[i].id, c.id)) snprintf(c.token, sizeof c.token, "%s", cam_opts[i].token[0] ? cam_opts[i].token : "");
-        char *u = ha_snap(&c);
+        char *u = ha_snap(&c, 640, 360);
         if (u) { snprintf(bell_next, sizeof bell_next, "%s", u); free(u); }
         bell_next_at = app_time() + 1;
     }
@@ -1097,6 +1327,7 @@ static const char *source_name(CamKind k) {
 
 static void cams_draw(Screen *s) {
     Cams *v = s->st;
+    if (pre.vv) vview_draw(pre.vv, POP_X, POP_Y, POP_W, POP_H, POP_R, 0); /* (invisible: keeps its pictures flowing) */
     draw_background();
     draw_topbar(T("Cameras"));
     const char *chips[2] = {chip_label(0), chip_label(1)};
@@ -1188,6 +1419,7 @@ static void cams_destroy(Screen *s) {
         if (v->c[i].kind != K_HA && v->c[i].next[0]) unlink(v->c[i].next);
     }
     if (live == v) { live = NULL; busy_gen++; }
+    pre_cancel();
     explicit_bzero(v, sizeof *v);
     free(v);
     free(s);

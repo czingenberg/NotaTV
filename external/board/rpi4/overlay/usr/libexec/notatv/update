@@ -29,6 +29,17 @@
 #   (the new set) instead of notatv-slot.txt. Only when the box has run for a minute with the user interface up is
 #   notatv-slot.txt switched. A kernel that does not start: a power cycle starts the old set, and the boot step
 #   puts the old files back ("Undo last update") - no new flash. State in /.notatv-kernel-try.
+#
+# A/B system (STATUS A2, docs/plan-ab.md) - used as soon as the running kernel can read squashfs and the release has
+# the A/B files (cfg update_ab=0 keeps the old way):
+# - the whole system is one read-only file, /data/system/a.sqfs or b.sqfs. The kernel set in the root of the boot
+#   partition belongs to a, the one in nota-b/ to b; each set has its own cmdline.txt (notatv.sys=a|b) and the
+#   initramfs (notatv-initrd.img) that starts the system file with a layer on top
+# - an update writes the system file and the kernel set that are not in use and starts them once with tryboot; the
+#   box makes them permanent when the user interface has run for a minute (S00notatv-trial restarts the box after
+#   4 minutes otherwise, and the hardware watchdog restarts a hang). The old version stays complete: "Undo" switches
+#   back to it with one write of notatv-slot.txt
+# - the first A/B update is made from the old system on the system partition, which stays as the last way out
 . /usr/libexec/notatv/lib.sh
 
 ASSET=notatv-rpi4-update.tar.gz
@@ -45,6 +56,13 @@ SLOTF=notatv-slot.txt           # on the boot partition: which kernel set the fi
 SLOTB=nota-b/                   # the second kernel set (the first is in the root)
 SLOTT=notatv-slot-try.txt       # on the boot partition: the new kernel set while it is tried once (tryboot.txt)
 KTRY=/.notatv-kernel-try        # "ready <set>" (to be tried) or "tried <set>" (the box restarted into it)
+SYSD=/data/system               # A/B: the system files <x>.sqfs + <x>.ok ("<size> <version>"), dev-<x>/ (developer layer)
+ABTRY=$SYSD/try                 # A/B: "ready|tried <set> <set before>|<its mode>|<its version>"
+ABPREV=$SYSD/prev               # A/B: "<set>|<mode>|<version>" of the version before (for "Undo last update")
+AB_SYS=notatv-rpi4-system.sqfs  # A/B release files: the system file, the boot files and their checksums
+AB_BOOT=notatv-rpi4-boot.tar.gz
+AB_SUM=notatv-rpi4-ab.sha256
+INITRD=notatv-initrd.img
 
 die() { log "update: $*"; echo "$*"; exit 1; }
 state() { echo "$*" > $STATE; }
@@ -128,9 +146,7 @@ lock() {
 
 # the boot partition: partition 1 on the same disk as / (with the label NOTABOOT)
 boot_dev() {
-	mm=$(mountpoint -d / 2>/dev/null) || return 1
-	p=$(readlink -f "/sys/dev/block/$mm") || return 1
-	[ -e "$p/partition" ] || return 1
+	p=$(sys_part) || return 1 # lib.sh: the partition of /, or with the A/B system the data partition
 	for q in "${p%/*}"/*/partition; do
 		[ "$(cat "$q" 2>/dev/null)" = 1 ] || continue
 		d=/dev/$(basename "${q%/partition}")
@@ -202,19 +218,23 @@ active_slot() {
 }
 other_slot() { [ "$1" = "$SLOTB" ] && echo "" || echo "$SLOTB"; }
 # the slot file, always 128 bytes: rewritten in place it is one sector on the card
+# (mode "ab": the set starts the A/B system through its initramfs; the initramfs writes the same text, see init)
 slot_text() {
 	{ if [ -n "$1" ]; then printf 'os_prefix=%s\n' "$1"; else printf '# kernel set: the root of the boot partition\n'; fi
+	  [ "$2" = ab ] && printf 'initramfs %s followkernel\n' "$INITRD"
 	  printf '# written by the NotaTV updater - do not edit\n'; } | awk '{ s = s $0 "\n" } END { printf "%s", s; for (i = length(s); i < 127; i++) printf "#"; printf "\n" }'
 }
-set_slot() {
+set_slot() { # set [mode]
 	f="$BOOT/$SLOTF"
 	if [ -f "$f" ] && [ "$(wc -c < "$f")" = 128 ]; then
-		slot_text "$1" | dd of="$f" bs=128 count=1 conv=notrunc 2>/dev/null || return 1
+		slot_text "$1" "$2" | dd of="$f" bs=128 count=1 conv=notrunc 2>/dev/null || return 1
 	else
-		slot_text "$1" > "$f.new" && mv -f "$f.new" "$f" || return 1
+		slot_text "$1" "$2" > "$f.new" && mv -f "$f.new" "$f" || return 1
 	fi
 	sync
 }
+# the mode of the set in use: "ab" when it starts the A/B system, else "legacy"
+slot_mode() { grep -q '^initramfs ' "$BOOT/$SLOTF" 2>/dev/null && echo ab || echo legacy; }
 # a box from before the kernel sets: the slot file (root set) first, then config.txt includes it - both boot the
 # same way, whichever state a power cut leaves
 slot_migrate() {
@@ -232,27 +252,30 @@ slot_migrate() {
 # ---------------------------------------------------------------- trying a new kernel set once (F3)
 tryboot_active() { [ "$(od -An -tx1 /proc/device-tree/chosen/bootloader/tryboot 2>/dev/null | tr -d ' \n')" = 00000001 ]; }
 # tryboot.txt = config.txt, but with the new set: the next "tryboot" restart loads it once ($1 = the new set)
-kernel_try_prepare() {
-	slot_text "$1" > "$BOOT/$SLOTT.new" && mv -f "$BOOT/$SLOTT.new" "$BOOT/$SLOTT" || return 1
+kernel_try_prepare() { # set [mode [state file [state]]]
+	slot_text "$1" "$2" > "$BOOT/$SLOTT.new" && mv -f "$BOOT/$SLOTT.new" "$BOOT/$SLOTT" || return 1
 	sed "s/^include $SLOTF\$/include $SLOTT/" "$BOOT/config.txt" > "$BOOT/tryboot.txt.new" || return 1
 	grep -q "^include $SLOTT\$" "$BOOT/tryboot.txt.new" || { rm -f "$BOOT/tryboot.txt.new"; return 1; }
 	# an overclock test waiting for its tryboot (libexec/notatv/oc) is given up: the kernel goes first
 	[ -f /data/notatv/oc-pending ] && { rm -f /data/notatv/oc-pending; log "update: overclock test dropped for the new kernel"; }
 	mv -f "$BOOT/tryboot.txt.new" "$BOOT/tryboot.txt" || return 1
-	printf 'ready %s\n' "$1" > $KTRY.new && mv -f $KTRY.new $KTRY || return 1
+	k=${3:-$KTRY}
+	# (the root set is written as "/": an empty field would vanish when the line is read back)
+	printf 'ready %s %s\n' "${1:-/}" "$4" > $k.new && mv -f $k.new $k || return 1
 	sync
 }
 # no trial (any more): the try files go (tryboot.txt only when it is ours, not an overclock test)
 kernel_try_clear() {
 	mount_boot || { rm -f $KTRY; return 1; }
 	grep -q "^include $SLOTT\$" "$BOOT/tryboot.txt" 2>/dev/null && rm -f "$BOOT/tryboot.txt"
-	rm -f "$BOOT/$SLOTT" $KTRY
+	rm -f "$BOOT/$SLOTT" $KTRY $ABTRY
 	sync; umount_boot
 }
 # restart: into the new kernel set once (tryboot) when one waits, otherwise as usual
 kernel_reboot() {
-	if [ -f $KTRY ] && read -r st set < $KTRY && [ "$st" = ready ]; then
-		printf 'tried %s\n' "$set" > $KTRY.new && mv -f $KTRY.new $KTRY && sync
+	k=$KTRY; [ -f $ABTRY ] && k=$ABTRY
+	if [ -f $k ] && read -r st set rest < $k && [ "$st" = ready ]; then
+		printf 'tried %s %s\n' "${set:-/}" "$rest" > $k.new && mv -f $k.new $k && sync
 		log "update: starting the new kernel set once (tryboot)"
 		mark_clean "update" # tryboot restarts without rcK
 		tryboot
@@ -264,6 +287,7 @@ kernel_reboot() {
 kernel_boot() {
 	[ -f $KTRY ] || return 0
 	read -r st set < $KTRY
+	[ "$set" = / ] && set=
 	if tryboot_active; then
 		# the new set started: make it the set in use when the box has run for a minute with the user interface up
 		(
@@ -395,6 +419,11 @@ install() {
 	latest
 	CUR=$(current)
 	newer "$VER" "$CUR" || die "You already have the latest version"
+	if ab_sys >/dev/null; then
+		ab_capable || die "The update does not fit this device"
+		ab_install; return
+	fi
+	ab_capable && { ab_install; return; }
 	data_ok
 	[ -e "$ST/COMMIT" ] && { apply || die "Restart the box to finish the previous update"; }
 	discard
@@ -550,8 +579,209 @@ install() {
 	echo OK
 }
 
+# ---------------------------------------------------------------- A/B system (docs/plan-ab.md)
+set_sys() { [ "$1" = "$SLOTB" ] && echo b || echo a; } # the system that belongs to a kernel set
+# a system file the updater finished: <x>.sqfs with the size in <x>.ok (the initramfs checks the same)
+sys_ok() {
+	[ -f $SYSD/$1.sqfs ] && [ -f $SYSD/$1.ok ] &&
+		[ "$(ls -ln $SYSD/$1.sqfs | awk '{ print $5 }')" = "$(awk '{ print $1; exit }' $SYSD/$1.ok)" ]
+}
+num() { echo "${1:-0}" | tr -cd 0-9 | sed 's/^$/0/'; }
+# A/B when the running kernel can read the system file and the release has the A/B files
+ab_capable() {
+	[ "$(cfg_get update_ab 1)" = 1 ] || return 1
+	grep -qw squashfs /proc/filesystems && grep -qw overlay /proc/filesystems || return 1
+	[ "$(num "$(asset_size $AB_SYS)")" -gt 0 ] && [ "$(num "$(asset_size $AB_BOOT)")" -gt 0 ] && [ "$(num "$(asset_size $AB_SUM)")" -gt 0 ]
+}
+ab_get() { # download release file $1 to $DL (a cut-off download continues)
+	state dl "$(asset_size $1)" $DL/$1
+	curl -fsSL --retry 5 --retry-delay 5 --speed-limit 2000 --speed-time 60 -C - -o $DL/$1 "$U/$1" ||
+		curl -fsSL --retry 3 --retry-delay 5 --speed-limit 2000 --speed-time 60 -o $DL/$1 "$U/$1"
+}
+ab_sum_ok() { # file: its SHA256 is the one in the checksum file
+	w=$(awk -v n="$1" '$2 == n || $2 == "*" n { print $1; exit }' $DL/$AB_SUM)
+	echo "$w" | grep -Eq '^[0-9a-f]{64}$' && [ "$(sha256sum $DL/$1 | awk '{ print $1 }')" = "$w" ]
+}
+
+ab_install() {
+	data_mounted || die "The data partition is not mounted"
+	[ -f $ABTRY ] && die "Restart the box to finish the previous update"
+	RSYS=$(ab_sys)
+	if [ -z "$RSYS" ]; then # from the old system: an update the old way may still be half done
+		[ -e "$ST/COMMIT" ] && { apply || die "Restart the box to finish the previous update"; }
+		discard
+	fi
+	mount_boot || die "The boot partition was not found"
+	slot_migrate || { umount_boot; die "The update could not be installed - nothing was changed"; }
+	ramoops_migrate || log "update: could not add ramoops to config.txt (not needed)"
+	CURSET=$(active_slot); CURMODE=$(slot_mode); NEWSET=$(other_slot "$CURSET"); NEW=$(set_sys "$NEWSET")
+	umount_boot
+	# the system running must be the one of the set in use (else a switch is waiting for a restart)
+	[ -n "$RSYS" ] && [ "$RSYS" != "$(set_sys "$CURSET")" ] && die "Restart the box to finish the previous update"
+
+	# room on /data: the new system file next to both old ones until it replaces one of them
+	ssz=$(( $(num "$(asset_size $AB_SYS)") / 1024 )); bsz=$(( $(num "$(asset_size $AB_BOOT)") / 1024 ))
+	[ "$(cat $DL/tag 2>/dev/null)" = "$TAG" ] || { rm -rf "${DL:?}"; mkdir -p $DL; echo "$TAG" > $DL/tag; }
+	rm -rf "${DL:?}/new"
+	have=$(( $(num "$(free_kb /data)") + $(num "$(size_kb $DL/$AB_SYS)") ))
+	[ "$have" -gt $((ssz + bsz * 3 + 150000)) ] || die "Not enough free space for the update"
+
+	# download and check - nothing on the box changes before all of it is right
+	U="https://github.com/$(repo)/releases/download/$TAG"
+	state 0
+	progress "$(msg "Downloading NotaTV %s…" "$VER")"
+	curl -fsSL -m 30 --retry 3 -o $DL/$AB_SUM "$U/$AB_SUM" || die "Download failed"
+	ab_get $AB_BOOT || die "Download failed"
+	ab_get $AB_SYS || die "Download failed"
+	for f in $AB_BOOT $AB_SYS; do
+		ab_sum_ok $f || { rm -f "${DL:?}/${f:?}"; die "The file is damaged (SHA256 does not match)"; }
+	done
+	state 86
+	progress "Checking files…"
+	gunzip -c $DL/$AB_BOOT 2>/dev/null | tar -tv -f - > $DL/names.v 2>/dev/null || { rm -rf "${DL:?}"; die "Could not unpack"; }
+	awk '{ print $6 }' $DL/names.v > $DL/names
+	# only plain files and folders under boot/ (no links, no absolute paths or "..")
+	if grep -vE '^(\./)?boot(/|$)' $DL/names | grep -q . || grep -Eq '(^|/)\.\.(/|$)' $DL/names ||
+		grep -q ' ' $DL/names || awk '$1 !~ /^[-d]/ { f = 1 } END { exit !f }' $DL/names.v; then
+		rm -rf "${DL:?}"; die "The update does not fit this device"
+	fi
+	mkdir -p $DL/new && gunzip -c $DL/$AB_BOOT 2>/dev/null | tar -x -f - -C $DL/new 2>$DL/tar.err ||
+		{ log "update: $(tail -3 $DL/tar.err)"; rm -rf "${DL:?}"; die "Could not unpack"; }
+	N=$DL/new/boot
+	for f in Image bcm2711-rpi-4-b.dtb bcm2712-rpi-5-b.dtb bcm2712d0-rpi-5-b.dtb start4.elf fixup4.dat $INITRD; do
+		[ -s "$N/$f" ] || { rm -rf "${DL:?}"; die "The update is missing files"; }
+	done
+	[ "$(od -An -c -N4 $DL/$AB_SYS | tr -d ' \n')" = hsqs ] || { rm -rf "${DL:?}"; die "The update does not fit this device"; }
+	M=$RUN/ab-check
+	mkdir -p $M; umount $M 2>/dev/null
+	mount -t squashfs -o ro,loop $DL/$AB_SYS $M 2>/dev/null || { rm -rf "${DL:?}"; die "Could not unpack"; }
+	ok=1
+	for f in sbin/init bin/busybox usr/bin/tvshell usr/libexec/notatv/update etc/notatv-release etc/init.d/rcS etc/init.d/S00notatv-trial; do
+		[ -e "$M/$f" ] || ok=
+	done
+	[ "$(sed -n 's/^VERSION=\([^ ]*\).*/\1/p' $M/etc/notatv-release 2>/dev/null)" = "$VER" ] || ok=
+	[ "$(od -An -tx1 -j18 -N2 $M/usr/bin/tvshell 2>/dev/null | tr -d ' \n')" = b700 ] || ok=
+	[ "$(od -An -tx1 -j18 -N2 $M/bin/busybox 2>/dev/null | tr -d ' \n')" = b700 ] || ok=
+	umount $M; rmdir $M 2>/dev/null
+	[ -n "$ok" ] || { rm -rf "${DL:?}"; die "The update does not fit this device"; }
+
+	# put it in the other slot: the set in use and its system are never touched
+	state 94
+	progress "Installing…"
+	mount_boot || die "The boot partition was not found"
+	[ "$(active_slot)" = "$CURSET" ] || { umount_boot; die "Restart the box to finish the previous update"; }
+	kneed=$(du -sk $N | awk '{ print $1 }')
+	kfree=$(( $(num "$(free_kb $BOOT)") + $(cd "$BOOT" && du -sk ${NEWSET:-Image overlays $INITRD} 2>/dev/null | awk '{ s += $1 } END { print s + 0 }') ))
+	[ -z "$NEWSET" ] && kfree=$((kfree + $(du -sk "$BOOT"/*.dtb 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')))
+	[ "$kfree" -gt $((kneed + 1024)) ] || { umount_boot; die "Not enough free space for the update"; }
+	(umask 077; mkdir -p $SYSD) || { umount_boot; die "The update could not be installed - nothing was changed"; }
+	rm -f "$SYSD/$NEW.ok"; rm -rf "$SYSD/dev-$NEW"
+	mv -f $DL/$AB_SYS $SYSD/$NEW.sqfs || { umount_boot; die "The update could not be installed - nothing was changed"; }
+	sync
+	echo "$(ls -ln $SYSD/$NEW.sqfs | awk '{ print $5 }') $VER" > $SYSD/$NEW.ok.new && mv -f $SYSD/$NEW.ok.new $SYSD/$NEW.ok
+	fail() { umount_boot; die "The update could not be installed - nothing was changed"; }
+	kset_clear "$NEWSET"; rm -f "$BOOT/$NEWSET$INITRD"
+	(cd $N && find . ! -type d) | sed 's,^\./,,' | while IFS= read -r f; do
+		case "$f" in start4.elf|fixup4.dat) continue ;; esac # firmware: shared, below
+		mkdir -p "$BOOT/$NEWSET$(dir_of "$f")" && cp "$N/$f" "$BOOT/$NEWSET$f" || exit 1
+	done || fail
+	# the set's command line: the one of the boot partition, with the system it starts. The kernel keeps feeding the
+	# watchdog the initramfs started on a tryboot start for at most 90 s, until S00notatv-trial takes it over. A kernel
+	# panic restarts after 10 s (on a tryboot start that is the way back; without it the box stayed in the panic)
+	base=$(head -1 "$BOOT/cmdline.txt" | sed -e 's/ *notatv\.sys=[^ ]*//g' -e 's/ *watchdog\.open_timeout=[^ ]*//g' -e 's/ *panic=[^ ]*//g')
+	printf '%s notatv.sys=%s watchdog.open_timeout=90 panic=10\n' "$base" "$NEW" > "$BOOT/${NEWSET}cmdline.txt.new" &&
+		mv -f "$BOOT/${NEWSET}cmdline.txt.new" "$BOOT/${NEWSET}cmdline.txt" || fail
+	for f in start4.elf fixup4.dat; do
+		cmp -s "$N/$f" "$BOOT/$f" && continue
+		cp "$N/$f" "$BOOT/$f.new" && sync && mv -f "$BOOT/$f.new" "$BOOT/$f" || fail
+	done
+	sync
+	kernel_try_prepare "$NEWSET" ab $ABTRY "$CURSET|$CURMODE|$CUR" || fail
+	umount_boot
+	rm -rf "${DL:?}"; echo 0 > $VERIFY; sync
+	state 100
+	log "update: $CUR -> $VER (system $NEW, kernel set /$NEWSET - tried at the next restart)"
+	echo OK
+}
+
+# at boot (resume): finish a trial, or note an ordinary start
+ab_boot() {
+	if ! [ -f $ABTRY ]; then
+		# an ordinary start of the A/B system: the initramfs's count of switches goes once the user interface has run
+		ab_sys >/dev/null || return 0
+		(
+			exec 9>&-
+			sleep 60
+			pidof tvshell >/dev/null || exit 0
+			lock; mount_boot || exit 0
+			[ -f "$BOOT/notatv-heal" ] && { rm -f "$BOOT/notatv-heal"; log "update: the box switched version by itself at the start (see the earlier log)"; }
+			sync; umount_boot
+		) >/dev/null 2>&1 &
+		return 0
+	fi
+	read -r st set prev < $ABTRY
+	[ "$set" = / ] && set=
+	if tryboot_active; then
+		if [ "$(ab_sys)" != "$(set_sys "$set")" ]; then
+			log "update: a tryboot start, but not on the new system - going back"
+			kernel_try_clear; sync; reboot; sleep 30
+		fi
+		# the new version started: make it the one in use when the user interface has run for a minute
+		(
+			exec 9>&- # not holding the update lock while waiting
+			t=0; up=0
+			while [ $t -lt 220 ] && [ $up -lt 60 ]; do
+				sleep 10; t=$((t + 10))
+				if pidof tvshell >/dev/null; then up=$((up + 10)); else up=0; fi
+			done
+			[ $up -ge 60 ] || { log "update: the new version started, but the user interface did not - not made permanent"; exit 0; }
+			lock
+			[ -f $ABTRY ] || exit 0 # "Undo last update" was chosen meanwhile
+			mount_boot || exit 0
+			set_slot "$set" ab || exit 0
+			grep -q "^include $SLOTT\$" "$BOOT/tryboot.txt" 2>/dev/null && rm -f "$BOOT/tryboot.txt"
+			rm -f "$BOOT/$SLOTT" "$BOOT/notatv-heal"
+			printf '%s\n' "$prev" > $ABPREV.new && mv -f $ABPREV.new $ABPREV
+			rm -f $ABTRY; sync; umount_boot
+			mkdir -p $RUN; : > $RUN/ab-ok # S00notatv-trial stops the watchdog
+			log "update: $(current) works - made permanent (system $(ab_sys), kernel set /$set)"
+		) >/dev/null 2>&1 &
+	elif [ "$st" = ready ]; then
+		# restarted another way (e.g. the power plug) before the new version was tried: try it now
+		kernel_reboot; sleep 30
+	else
+		# it was tried and the box came back on the version that worked: nothing to undo, the old one was never touched
+		log "update: the new version did not start - back on $(current)"
+		printf "%s\n" "NotaTV: the new version did not start - back on the one that worked" > /dev/console
+		rm -f "$SYSD/$(set_sys "$set").ok" # (never used as a way out by the initramfs)
+		kernel_try_clear
+	fi
+}
+
+# "Undo last update" on the A/B system: switch back to the version before (still complete in the other slot)
+ab_rollback() {
+	[ -f $ABPREV ] || die "No earlier version saved"
+	IFS='|' read -r pset pmode pver < $ABPREV
+	mount_boot || die "The boot partition was not found"
+	[ "$pset" != "$(active_slot)" ] && [ -s "$BOOT/${pset}Image" ] || { umount_boot; die "No earlier version saved"; }
+	if [ "$pmode" = ab ]; then
+		{ [ -s "$BOOT/$pset$INITRD" ] && sys_ok "$(set_sys "$pset")"; } || { umount_boot; die "No earlier version saved"; }
+	fi
+	cur="$(active_slot)|$(slot_mode)|$(current)"
+	set_slot "$pset" "$pmode" || { umount_boot; die "The update could not be installed - nothing was changed"; }
+	rm -f "$BOOT/notatv-heal"
+	printf '%s\n' "$cur" > $ABPREV.new && mv -f $ABPREV.new $ABPREV # "Undo" again goes forward again
+	sync; umount_boot
+	rm -f $VERIFY
+	log "update: back to $pver (kernel set /$pset, $pmode)"
+	echo OK
+}
+
 # ---------------------------------------------------------------- rollback
 rollback() {
+	# A/B: a new version waiting to be tried (or being tried) is dropped - the box restarts into the one in use
+	if [ -f $ABTRY ]; then kernel_try_clear; rm -f $VERIFY; log "update: the new version is dropped before it was made permanent"; echo OK; return 0; fi
+	ab_sys >/dev/null && { ab_rollback; return; }
 	data_ok
 	kernel_try_clear # a new kernel set waiting to be tried is not used
 	[ -f $BK/version ] && [ -d $BK/root ] || die "No earlier version saved"
@@ -601,6 +831,7 @@ resume() {
 		discard
 	fi
 	kernel_boot
+	ab_boot
 	# leftovers from the first updater (1.0.0/1.0.1): it left "*.tvnew" symlinks inside folders that
 	# symlinks point to, a full copy of the system as backup, and half-copied files after a power cut
 	if [ -d $BK ] && [ ! -f $BK/version ]; then rm -rf $BK; fi
@@ -614,6 +845,20 @@ resume() {
 	fi
 	return 0
 }
+
+# test hook (docs/plan-ab.md, testing on a box over SSH): NOTATV_UPDATE_LOCAL=<folder on the box> takes the release
+# from there (its files and "tag", e.g. v1.0.38) instead of GitHub. Only root can set it; the checks are the same.
+if [ -n "${NOTATV_UPDATE_LOCAL:-}" ]; then
+	latest() {
+		TAG=$(cat "$NOTATV_UPDATE_LOCAL/tag"); VER=${TAG#v}
+		J=$(cd "$NOTATV_UPDATE_LOCAL" && for f in *; do printf '{"name": "%s", "size": %s},\n' "$f" "$(wc -c < "$f")"; done)
+	}
+	repo() { echo local/local; }
+	curl() {
+		o=; u=; while [ $# -gt 0 ]; do case "$1" in -o) o=$2; shift ;; http*) u=$1 ;; esac; shift; done
+		cp "$NOTATV_UPDATE_LOCAL/${u##*/}" "$o"
+	}
+fi
 
 case "$1" in
 check)

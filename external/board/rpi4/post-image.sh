@@ -37,3 +37,20 @@ tar -czf "$U" --owner=0 --group=0 -C "$S" boot --transform 's,^\./,rootfs/,' --t
 rm -rf "$S"
 (cd "${U%/*}" && sha256sum "${U##*/}" > "${U##*/}.sha256")
 echo "Opdateringspakke: $U ($(du -h "$U" | cut -f1))"
+
+# A/B system (docs/plan-ab.md): the system as one squashfs file, and the boot files with the initramfs that starts it.
+# Boxes from before A/B keep using the update package above (it is how they get the A/B updater).
+O="$BR2_EXTERNAL_NOTATV_PATH/.."
+python3 "$BR2_EXTERNAL_NOTATV_PATH/board/rpi4/mkinitrd.py" "$TARGET_DIR" "$BR2_EXTERNAL_NOTATV_PATH/board/rpi4/initramfs/init" \
+	"$BINARIES_DIR/notatv-initrd.img"
+cp "$BINARIES_DIR/rootfs.squashfs" "$O/notatv-rpi4-system.sqfs"
+S=$(mktemp -d)
+mkdir -p "$S/boot"
+cp -a "$BINARIES_DIR/Image" "$BINARIES_DIR"/bcm2711-rpi-4-b.dtb "$BINARIES_DIR"/bcm2711-rpi-400.dtb \
+	"$BINARIES_DIR"/bcm2712-rpi-5-b.dtb "$BINARIES_DIR"/bcm2712d0-rpi-5-b.dtb "$BINARIES_DIR"/bcm2712-rpi-500.dtb \
+	"$BINARIES_DIR/rpi-firmware/start4.elf" "$BINARIES_DIR/rpi-firmware/fixup4.dat" "$BINARIES_DIR/rpi-firmware/overlays" \
+	"$BINARIES_DIR/notatv-initrd.img" "$S/boot/"
+tar -czf "$O/notatv-rpi4-boot.tar.gz" --owner=0 --group=0 -C "$S" boot
+rm -rf "$S"
+(cd "$O" && sha256sum notatv-rpi4-system.sqfs notatv-rpi4-boot.tar.gz > notatv-rpi4-ab.sha256)
+echo "A/B: $O/notatv-rpi4-system.sqfs ($(du -h "$O/notatv-rpi4-system.sqfs" | cut -f1)), notatv-rpi4-boot.tar.gz"

@@ -20,7 +20,7 @@ The Makefile downloads Buildroot 2026.08.1 by itself, and Raspberry Pi's ffmpeg 
 
 ## Making a release
 
-Releases are built by GitHub Actions (`.github/workflows/release.yml`), either on GitHub's own runner or on a self-hosted runner (the build machine, label `notatv`). A tag push builds where the repository variable `BUILD_ON` says (`github` or `build-machine`; not set = the build machine). **Run workflow** in the Actions tab builds any existing tag on the runner you pick. GitHub's runner always does a full build (about 1.5 hours; `dl/` and `.ccache/` are kept in the Actions cache), the build machine keeps its build folder (see below).
+Releases are built by GitHub Actions (`.github/workflows/release.yml`), either on GitHub's own runner or on a self-hosted runner (the build machine, label `notatv`). A tag push builds where the repository variable `BUILD_ON` says (`github` or `build-machine`; not set = the build machine; `build-machine` since 2026-11-29). **Run workflow** in the Actions tab builds any existing tag on the runner you pick. GitHub's runner always does a full build (about 1.5 hours; `dl/` and `.ccache/` are kept in the Actions cache), the build machine keeps its build folder (see below).
 
 
 1. Raise `VERSION` (e.g. `1.0.2`), write what is new under `## 1.0.2` in [CHANGELOG.md](CHANGELOG.md) (it becomes the release text; start it with the short summary the boxes show, see the top of the file), and push.
@@ -36,11 +36,16 @@ Code and comments are in English, and user-facing text goes through `T("…")` a
 
 **Live updates on a running Pi:** turn on *Settings → Advanced → Developer mode (SSH)* and log in with `ssh root@<ip>` (the password is shown right below the setting). Copy a new `tvshell` to `/usr/bin/tvshell.new`, check that it is not empty, `mv` it into place and run `killall tvshell`; it restarts by itself. Before you replace a shared library, compare its dependencies (`readelf -d … | grep NEEDED`) with what is on the box.
 
-**UI tests without a TV:** `scripts/uitest.sh <dir> "<script>"` runs the UI headless with the app packages from `src/apps/out` and saves screenshots. Example: `w:60;s:home;k:right;k:ok;w:30;s:app;q`. Commands: `w:<frames>` wait, `s:<name>` screenshot, `k:<key>` a key press (up/down/left/right/ok/back/home/menu/pp/bs/yellow/red/green/blue), `r:<key>` the same key as a repeat (held), `t:<text>` typed text, `k:enter` Enter (the on-screen keyboard: Done after `t:`), `o:keyboard` / `o:keyboard-pw` the on-screen keyboard, `o:appstore`, `o:app:<id>` an app directly, `o:report` the problem report, `q` quit. Fake servers for apps are in `scripts/mocks/` (TeslaMate over MQTT, Energi Data Service + ElprisAPI, Plex/Jellyfin/Emby for Peezy: `peezy-mock.py <video>`); never point tests at real accounts or servers.
+**UI tests without a TV:** `scripts/uitest.sh <dir> "<script>"` runs the UI headless with the app packages from `src/apps/out` and saves screenshots. Example: `w:60;s:home;k:right;k:ok;w:30;s:app;q`. Commands: `w:<frames>` wait, `s:<name>` screenshot, `k:<key>` a key press (up/down/left/right/ok/back/home/menu/pp/bs/yellow/red/green/blue), `r:<key>` the same key as a repeat (held), `t:<text>` typed text, `k:enter` Enter (the on-screen keyboard: Done after `t:`), `o:keyboard` / `o:keyboard-pw` the on-screen keyboard, `o:appstore`, `o:app:<id>` an app directly, `o:report` the problem report, `q` quit. Fake servers for apps are in `scripts/mocks/` (TeslaMate over MQTT, Energi Data Service + ElprisAPI, Plex/Jellyfin/Emby for Peezy: `peezy-mock.py <video>`, Cameras: `cameras-mock.py <video.ts> <still.jpg>` (`MOCK_SNAP_DELAY=1` makes every still a second slow; use a video of a minute or more, a short one ends the popup) = Reolink, Synology Surveillance Station with a 2-step code, Home Assistant with WebSocket/HLS and a dead RTSP port on 127.0.0.2-5, start tvshell with `NOTATV_CAMSCAN_HOSTS=127.0.0.2,127.0.0.3,127.0.0.4,127.0.0.5 NOTATV_CAMSCAN_PORTOFF=20000` so the network search only looks there); never point tests at real accounts or servers.
 
 **Phone page (STATUS 135):** `python3 scripts/mocks/phone-mock.py` serves the page and runs the real handlers (`libexec/notatv/phone/set`, `state`, `logs`) in a sandbox; it prints the address with the QR key and the code. Start tvshell next to it with `TVSHELL_PHONE_DIR=/tmp/phone-mock/run` (what set sends lands in `/tmp/notatv-inbox`, which tvshell reads), e.g. `TVSHELL_PHONE_DIR=/tmp/phone-mock/run scripts/uitest.sh /tmp/out "w:100;o:keyboard;w:5000000"`.
 
 **Problem reports (STATUS 123):** `TVSHELL_REPORT_SCRUB=<file> ./tvshell` prints a file scrubbed the way a report's log is (check new log lines here), `TVSHELL_REPORT_LOG=<file>` and `TVSHELL_REPORT_URL=http://localhost:8787/report` send a test report to `wrangler dev` (see server/stats/README.md).
+
+**A/B system (STATUS A2, `docs/plan-ab.md`):** two tests on the PC, run both after any change to the updater, the initramfs or the boot scripts.
+- `scripts/ab-test.sh <dir> <static x86 busybox>` starts the real `external/board/rpi4/initramfs/init` in QEMU with the PC's kernel against a small copy of a NotaTV card (25 checks: a and b, a missing/cut short/not squashfs, a tryboot start that fails, both missing, the limit of two switches, the old system partition, a disk with another id, developer mode, the watchdog, an overclock tryboot without it). The BusyBox: `make defconfig`, `CONFIG_STATIC=y`, `# CONFIG_TC is not set` in `dl/busybox`'s source, built in a scratch folder. QEMU runs with `-cpu host` (the PC compiler uses newer CPU instructions than QEMU's default CPU has).
+- `scripts/ab-update-test.sh <dir>` runs the updater's own functions against a fake boot partition, `/data` and release (43 checks: the first A/B update from the old system, the trial, made permanent, a failed trial, Undo both ways, the next update into the root set, what must be refused).
+Both need `make -C buildroot O=$PWD/output-rpi4 BR2_EXTERNAL=$PWD/external host-squashfs` once (mksquashfs/unsquashfs).
 
 **Sanitizer test (A6):** `scripts/ci-uitest.sh [outdir]` builds the UI and all apps with AddressSanitizer and UBSan and
 walks the home screen, every app and every Settings section headless (about 2 minutes). It fails on the first memory
@@ -72,6 +77,7 @@ src/shell/                      the user interface (C11 + SDL3)
   gfx.c          drawing, text, images, icons, HDR conversion
   input.c        evdev (keyboard, CEC, IR, gamepads), color keys, hold detection
   player.c       mpv control over IPC, frame rate matching
+  vview.c        video drawn in the UI (libmpv in a GL context sharing SDL's): the Cameras popup
   widgets.c      on-screen keyboard, dialogs, sheets, lists
   apps.c         the app register: loads the app packages, install/uninstall
   ui_*.c         the system's screens: home, App Store, settings, setup guide, network monitor

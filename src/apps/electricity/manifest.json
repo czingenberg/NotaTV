@@ -1,6 +1,6 @@
 {
   "id": "electricity",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "api": 2,
   "name": "Electricity price",
   "desc": "The electricity price hour by hour, today and tomorrow",
@@ -11,11 +11,10 @@
   "order": 78,
   "default": false,
   "changes": {
-    "summary": "The price on the home screen and hour by hour",
+    "summary": "Prices from a second source when the usual one fails",
     "points": [
-      "The price right now at the top of the home screen - turn it off at the top of the app",
-      "A line for every krone in the chart, and the arrows show the exact price hour by hour",
-      "The prices are remembered and only fetched every 6 hours, at start and at 13:15"
+      "If Energi Data Service fails, the prices come from ElprisAPI instead",
+      "Your grid company's tariffs are checked against ElprisAPI"
     ]
   }
 }

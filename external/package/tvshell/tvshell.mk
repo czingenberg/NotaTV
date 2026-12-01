@@ -8,7 +8,7 @@ TVSHELL_VERSION = 1.0
 TVSHELL_SITE = $(BR2_EXTERNAL_NOTATV_PATH)/../src/shell
 TVSHELL_SITE_METHOD = local
 TVSHELL_LICENSE = MIT
-TVSHELL_DEPENDENCIES = sdl3 libcurl libdrm zlib dbus libupnp host-pkgconf
+TVSHELL_DEPENDENCIES = sdl3 libcurl libdrm zlib dbus libupnp mpv host-pkgconf
 # the app "retro" carries RetroArch and the cores (built into staging first)
 TVSHELL_DEPENDENCIES += $(if $(BR2_PACKAGE_RETROARCH),retroarch) $(if $(BR2_PACKAGE_LIBRETRO_FCEUMM),libretro-fceumm) \
 	$(if $(BR2_PACKAGE_LIBRETRO_MGBA),libretro-mgba) $(if $(BR2_PACKAGE_LIBRETRO_PCSX_REARMED),libretro-pcsx-rearmed) \

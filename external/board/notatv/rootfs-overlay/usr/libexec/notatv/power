@@ -26,7 +26,7 @@ on)
 	$H/cec wake >/dev/null 2>&1 &
 	;;
 reboot) $H/logs save; $H/clock save; sync # logs save: only with the troubleshooting log on
-	# after an update with a new kernel: start it once with tryboot (update, F3); otherwise a normal restart
-	if [ -f /.notatv-kernel-try ] && [ -x $H/update ]; then $H/update reboot; else reboot; fi ;;
+	# after an update with a new kernel or system: start it once with tryboot (update, F3 and A/B); otherwise a normal restart
+	if { [ -f /.notatv-kernel-try ] || [ -f /data/system/try ]; } && [ -x $H/update ]; then $H/update reboot; else reboot; fi ;;
 poweroff) $H/logs save; $H/clock save; [ "$(cfg_get cec_tv_off 1)" = 1 ] && $H/cec tv-off >/dev/null 2>&1; sync; poweroff ;;
 esac

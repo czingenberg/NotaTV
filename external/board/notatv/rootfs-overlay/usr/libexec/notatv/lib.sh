@@ -31,12 +31,27 @@ board_pi() {
 	case "$c" in *brcm,bcm2712*) echo 5 ;; *brcm,bcm2711*) echo 4 ;; *) echo 0 ;; esac
 }
 
+# a partition on the system disk (its /sys path): the one / is on, or - with the A/B system (docs/plan-ab.md), where /
+# is an overlay on a system file - the data partition the initramfs mounted (it found the disk by the disk id)
+sys_part() {
+	for m in / /data; do
+		mm=$(mountpoint -d $m 2>/dev/null) || continue
+		p=$(readlink -f "/sys/dev/block/$mm" 2>/dev/null) || continue
+		[ -e "$p/partition" ] && { echo "$p"; return 0; }
+	done
+	return 1
+}
+# running the A/B system: "a" or "b" (the system file it runs from), else nothing
+ab_sys() {
+	[ "$(awk '$2 == "/" { print $3; exit }' /proc/mounts)" = overlay ] || return 1
+	for a in $(cat /proc/cmdline); do case "$a" in notatv.sys=a|notatv.sys=b) echo "${a#*=}"; return 0 ;; esac; done
+	return 1
+}
+
 # the data partition (label NOTADATA) on the same disk as the root filesystem - never one on another disk, e.g. a
 # USB stick someone labelled NOTADATA (its settings and app packages would be used, as root)
 data_dev() {
-	mm=$(mountpoint -d / 2>/dev/null) || return 1
-	p=$(readlink -f "/sys/dev/block/$mm") || return 1
-	[ -e "$p/partition" ] || return 1
+	p=$(sys_part) || return 1
 	for q in "${p%/*}"/*/partition; do
 		[ -e "$q" ] || continue
 		d=/dev/$(basename "${q%/partition}")
@@ -47,9 +62,7 @@ data_dev() {
 
 # the boot partition (label NOTABOOT): partition 1 on the same disk as the root filesystem (the updater has its own copy)
 boot_dev() {
-	mm=$(mountpoint -d / 2>/dev/null) || return 1
-	p=$(readlink -f "/sys/dev/block/$mm") || return 1
-	[ -e "$p/partition" ] || return 1
+	p=$(sys_part) || return 1
 	for q in "${p%/*}"/*/partition; do
 		[ "$(cat "$q" 2>/dev/null)" = 1 ] || continue
 		d=/dev/$(basename "${q%/partition}")

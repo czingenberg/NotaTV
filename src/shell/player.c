@@ -932,7 +932,9 @@ static PlayResult player_run_inner(const PlayRequest *rq) {
     }
 
     write_osd_metadata(rq);
+    double t_handover = app_time();
     bool video_off = app_video_suspend();
+    SDL_Log("player: skærmen sluppet efter %.0f ms", (app_time() - t_handover) * 1000);
     MpvState st = {.plpos = rq->playlist_start};
     cur_state = &st;
     int attempt = 0, status = 0;
@@ -949,9 +951,13 @@ static PlayResult player_run_inner(const PlayRequest *rq) {
         build_args(rq, modes[attempt], &argv, &argc);
         { char *lu = log_url(rq->url); SDL_Log("player: mpv %s (mode '%s')", lu, modes[attempt]); free(lu); }
         unlink(SOCK_PATH);
+        /* mpv runs as media: the files its OSD script reads from the start (the camera still,
+           the metadata) must be shared before it starts, not 2 s later (the still was never read) */
+        media_share_tmp();
         pid_t pid = spawn_mpv(argv);
         free_args(argv);
         double started = app_time();
+        SDL_Log("player: mpv startet %.0f ms efter at overgangen begyndte", (started - t_handover) * 1000);
         /* connect IPC (up to 8 s) */
         ipc_fd = -1;
         ipc_blen = 0;
@@ -1044,12 +1050,14 @@ static PlayResult player_run_inner(const PlayRequest *rq) {
             if (quit) {
                 user_quit = true;
                 /* the picture fades to black before mpv closes (the UI fades in from black afterwards) */
+                double t_quit = app_time();
                 CMD("script-message", "notatv-fadeout");
                 usleep(260000);
                 CMD("quit");
                 /* give mpv time, otherwise kill it */
                 for (int i = 0; i < 40 && waitpid(pid, &status, WNOHANG) == 0; i++) usleep(50000);
                 if (waitpid(pid, &status, WNOHANG) == 0) proc_stop(pid, &status, 2000);
+                SDL_Log("player: mpv lukket %.0f ms efter Tilbage", (app_time() - t_quit) * 1000);
                 pid = -1;
                 break;
             }

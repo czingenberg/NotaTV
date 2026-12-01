@@ -83,6 +83,9 @@ msgstr "Kunne ikke hente kameraerne fra Synology"
 msgid "Could not get the live picture from Synology"
 msgstr "Kunne ikke hente live-billedet fra Synology"
 
+msgid "Could not show the camera"
+msgstr "Kunne ikke vise kameraet"
+
 
 msgid "Wrong username or password"
 msgstr "Forkert brugernavn eller adgangskode"

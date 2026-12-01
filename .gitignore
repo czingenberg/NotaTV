@@ -16,6 +16,9 @@ src/rpi-ffmpeg/
 *.bmap
 *.img.xz
 notatv-rpi4-update.tar.gz*
+notatv-rpi4-system.sqfs
+notatv-rpi4-boot.tar.gz
+notatv-rpi4-ab.sha256
 secrets/
 *.o
 __pycache__/
