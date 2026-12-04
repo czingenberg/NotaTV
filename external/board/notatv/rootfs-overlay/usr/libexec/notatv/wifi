@@ -16,11 +16,24 @@ wifi_country() {
 	case "$c" in [A-Z][A-Z]) echo "$c" ;; *) echo DK ;; esac
 }
 
+unpmf() {
+	grep -q '^[[:space:]]*ieee80211w=1' "$1" || return 0
+	awk '
+		/^[[:space:]]*network=\{/ { inb = 1; n = 0; wpa2 = 0 }
+		inb { b[++n] = $0; if ($0 ~ /^[[:space:]]*key_mgmt=WPA-PSK[[:space:]]*$/) wpa2 = 1
+			if ($0 ~ /^[[:space:]]*\}/) { for (i = 1; i <= n; i++) if (!(wpa2 && b[i] ~ /^[[:space:]]*ieee80211w=1[[:space:]]*$/)) print b[i]; inb = 0 }
+			next }
+		{ print }' "$1" > "$1.new" && ! cmp -s "$1" "$1.new" && chmod 600 "$1.new" && mv "$1.new" "$1"
+	rm -f "$1.new"
+}
+
 ensure() {
 	[ -n "$W" ] || { echo "No Wi-Fi adapter found"; exit 1; }
 	[ -f $CONFW ] || printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=1\ncountry=%s\n' "$(wifi_country)" > $CONFW
 	c=$(wifi_country)
 	grep -q "^country=$c\$" $CONFW || { sed "s/^country=.*/country=$c/" $CONFW > $CONFW.new && mv $CONFW.new $CONFW; }
+	# networks saved by older versions: a WPA2-only network with PMF on (see "connect") - drop the PMF line
+	unpmf "$CONFW"
 	wpa_cli -i $W ping >/dev/null 2>&1 && return 0
 	# boot (S05) and start (S60) can come at the same time: only one starts wpa_supplicant ($RUN is in RAM)
 	mkdir -p $RUN
@@ -82,8 +95,16 @@ connect)
 	wpa_cli -i $W set_network $id ssid "P\"$ssid\"" >/dev/null
 	if [ -n "$psk" ]; then
 		wpa_cli -i $W set_network $id psk "\"$psk\"" >/dev/null || { undo; echo "Invalid password"; exit 1; }
-		wpa_cli -i $W set_network $id key_mgmt "WPA-PSK SAE" >/dev/null
-		wpa_cli -i $W set_network $id ieee80211w 1 >/dev/null
+		# PMF (ieee80211w) only when the network offers WPA3 (SAE), which needs it. On a plain WPA2 network the
+		# Pi's chip (brcmfmac) with PMF on often loses the key handshake: 4-5 tries, ~55 s to connect at boot
+		# (ENVIRON, not -v: awk -v would decode the \xNN in the name and never match)
+		flags=$(wpa_cli -i $W scan_results | S="$ssid" awk -F'\t' '$5 == ENVIRON["S"] { print $4 }')
+		case "$flags" in
+		*SAE*|"") # WPA3, or not in the scan (hidden): allow both
+			wpa_cli -i $W set_network $id key_mgmt "WPA-PSK SAE" >/dev/null
+			wpa_cli -i $W set_network $id ieee80211w 1 >/dev/null ;;
+		*)	wpa_cli -i $W set_network $id key_mgmt WPA-PSK >/dev/null ;;
+		esac
 	else
 		wpa_cli -i $W set_network $id key_mgmt NONE >/dev/null
 	fi

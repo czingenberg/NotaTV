@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.41
+
+> **In short:** Wi-Fi connects much faster when the box starts.
+> - Wi-Fi: on a WPA2 network the box is online in 8-9 seconds instead of about a minute
+
+<!-- tldr:da
+Kort: Wi-Fi forbinder meget hurtigere, når boksen starter.
+- Wi-Fi: på et WPA2-netværk er boksen på nettet efter 8-9 sekunder i stedet for omkring et minut
+-->
+
+- **Wi-Fi:** the box only turns on protected management frames (PMF) when the network offers WPA3. On a plain WPA2
+  network the Pi's Wi-Fi chip lost the key handshake several times with PMF on, so the box took about a minute to
+  connect at start; it now connects in 8-9 seconds. Networks saved by older versions are fixed at start.
+
 ## 1.0.40
 
 > **In short:** Safer updates that can never leave the box without a working system, and Cameras 1.2.0.
