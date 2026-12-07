@@ -297,15 +297,6 @@ msgstr "Velkommen til Peezy"
 msgid "Wrong username or password"
 msgstr "Forkert brugernavn eller adgangskode"
 
-msgid "Peezy is rebuilt as a real NotaTV app"
-msgstr "Peezy er bygget om som en rigtig NotaTV-app"
-
-msgid "Plex, Jellyfin and Emby in one app, several servers at once"
-msgstr "Plex, Jellyfin og Emby i én app, flere servere på én gang"
-
-msgid "Continue watching and search across all your servers"
-msgstr "Fortsæt med at se og søg på tværs af alle dine servere"
-
 msgid "Continue Watching in %s"
 msgstr "Fortsæt i %s"
 
@@ -489,17 +480,14 @@ msgstr "Som på serveren: sporene valgt i Plex, Jellyfin eller Emby. Efter NotaT
 msgid "Quality: %s"
 msgstr "Kvalitet: %s"
 
-msgid "Libraries with Recommended, Collections, Playlists, Genres and an A-Z bar"
-msgstr "Biblioteker med Anbefalet, Samlinger, Playlister, Genrer og A-Z"
-
-msgid "Choose audio and subtitles on a title's page; subtitles found by your server"
-msgstr "Vælg lyd og undertekster på en titels side; undertekster findes af din server"
-
-msgid "Quality and surround sound under Settings - Apps - Peezy"
-msgstr "Kvalitet og surroundlyd under Indstillinger - Apps - Peezy"
-
-msgid "Plays with NotaTV's own player - a much smaller download"
-msgstr "Afspiller med NotaTV's egen afspiller - meget mindre at hente"
-
 msgid "Warning: this connection is not encrypted"
 msgstr "Advarsel: forbindelsen er ikke krypteret"
+
+msgid "Jellyfin and Emby servers outside the local network work"
+msgstr "Jellyfin- og Emby-servere uden for det lokale netværk virker"
+
+msgid "An address given as a domain name now connects over https, so a remote server is found without typing the scheme"
+msgstr "En adresse givet som domænenavn forbinder nu over https, så en fjernserver findes uden at skrive skemaet foran"
+
+msgid "A warning when a server is reached over an unencrypted (http) connection"
+msgstr "En advarsel, når en server nås over en ukrypteret (http) forbindelse"
