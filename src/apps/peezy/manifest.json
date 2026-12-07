@@ -1,6 +1,6 @@
 {
   "id": "peezy",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "api": 2,
   "name": "Peezy",
   "desc": "Plex, Jellyfin and Emby in one app",
@@ -12,14 +12,10 @@
   "default": false,
   "experimental": true,
   "changes": {
-    "summary": "Peezy is rebuilt as a real NotaTV app",
+    "summary": "Jellyfin and Emby servers outside the local network work",
     "points": [
-      "Plex, Jellyfin and Emby in one app, several servers at once",
-      "Continue watching and search across all your servers",
-      "Libraries with Recommended, Collections, Playlists, Genres and an A-Z bar",
-      "Choose audio and subtitles on a title's page; subtitles found by your server",
-      "Quality and surround sound under Settings - Apps - Peezy",
-      "Plays with NotaTV's own player - a much smaller download"
+      "An address given as a domain name now connects over https, so a remote server is found without typing the scheme",
+      "A warning when a server is reached over an unencrypted (http) connection"
     ]
   }
 }

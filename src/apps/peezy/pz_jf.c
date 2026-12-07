@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include "pz.h"
 #include <math.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -687,18 +688,54 @@ const PzBackend pz_jf_backend = {j_rows, j_libraries, j_items, j_genres, j_child
                                  j_related, j_extras, j_tracks, j_set_tracks, j_sub_search, j_sub_fetch};
 
 /* ---------- sign-in ---------- */
-/* "192.168.1.10" -> "http://192.168.1.10:8096"; no slash at the end */
+/* local host: localhost, *.local, a private IPv4 or a single label (the Jellyfin app's rule) */
+static bool local_host(const char *t) {
+    const char *h = strstr(t, "://");
+    h = h ? h + 3 : t;
+    size_t hl = strcspn(h, ":/");
+    if (hl == 9 && !strncasecmp(h, "localhost", 9)) return true;
+    if (hl >= 6 && !strncasecmp(h + hl - 6, ".local", 6)) return true;
+    unsigned a, b, c, d;
+    int n = 0;
+    if (sscanf(h, "%u.%u.%u.%u%n", &a, &b, &c, &d, &n) == 4 && (size_t)n == hl &&
+        a < 256 && b < 256 && c < 256 && d < 256)
+        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31);
+    return hl && !memchr(h, '.', hl);
+}
+/* any IPv4 literal (private or public): such servers rarely have TLS (the Jellyfin app's rule) */
+static bool ipv4_literal(const char *t) {
+    const char *h = strstr(t, "://");
+    h = h ? h + 3 : t;
+    size_t hl = strcspn(h, ":/");
+    unsigned a, b, c, d;
+    int n = 0;
+    return sscanf(h, "%u.%u.%u.%u%n", &a, &b, &c, &d, &n) == 4 && (size_t)n == hl &&
+           a < 256 && b < 256 && c < 256 && d < 256;
+}
+/* "192.168.1.10" -> "http://192.168.1.10:8096"; a domain name -> https, so a remote server on 443 is found without
+   typing the scheme (the Jellyfin app's rule); no slash at the end */
 static void normalize(const char *in, char *out, size_t n) {
     char t[300];
     snprintf(t, sizeof t, "%s", in);
     str_trim(t);
-    bool scheme = strstr(t, "://") != NULL;
-    const char *host = scheme ? strstr(t, "://") + 3 : t;
-    bool port = strchr(host, ':') != NULL;
-    snprintf(out, n, "%s%s%s", scheme ? "" : "http://", t, port || scheme ? "" : ":8096");
-    size_t l = strlen(out);
-    while (l && out[l - 1] == '/') out[--l] = 0;
+    size_t l = strlen(t);
+    while (l && t[l - 1] == '/') t[--l] = 0;
+    if (strstr(t, "://"))
+        snprintf(out, n, "%s", t);
+    else if (local_host(t) || ipv4_literal(t)) {
+        size_t hl = strcspn(t, ":/");
+        if (t[hl] == ':') snprintf(out, n, "http://%s", t);
+        else snprintf(out, n, "http://%.*s:8096%s", (int)hl, t, t + hl);
+    }
+    else snprintf(out, n, "https://%s", t);
+    l = strlen(out);
     if (l > 5 && !strcmp(out + l - 5, "/emby")) out[l - 5] = 0; /* our own prefix is added for Emby */
+}
+/* true when the address leads to plain http on a host that is not local (the Jellyfin app warns about it) */
+bool pz_jf_plain(const char *in) {
+    char u[300];
+    normalize(in, u, sizeof u);
+    return !strncasecmp(u, "http://", 7) && !local_host(u);
 }
 
 bool pz_jf_probe(const char *url, PzServer *out, char *err, size_t en) {

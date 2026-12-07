@@ -500,3 +500,6 @@ msgstr "Kvalitet og surroundlyd under Indstillinger - Apps - Peezy"
 
 msgid "Plays with NotaTV's own player - a much smaller download"
 msgstr "Afspiller med NotaTV's egen afspiller - meget mindre at hente"
+
+msgid "Warning: this connection is not encrypted"
+msgstr "Advarsel: forbindelsen er ikke krypteret"

@@ -173,6 +173,7 @@ static void jf_job_done(void *arg) {
         return;
     }
     if (j->step == 0) { /* found: who are you? */
+        if (pz_jf_plain(j->s.url)) app_toast(T("Warning: this connection is not encrypted"));
         jf_pending = j;
         char t[200];
         snprintf(t, sizeof t, T("%s (%s): username"), j->s.name, pz_kind_name(j->s.kind));

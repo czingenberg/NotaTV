@@ -239,6 +239,7 @@ void pz_plex_find(const char *token, PzPlexFound *out);         /* blocking: ple
 bool pz_jf_probe(const char *url, PzServer *out, char *err, size_t en);
 bool pz_jf_login(PzServer *s, const char *user, const char *pw, char *err, size_t en);
 void pz_jf_logout(const PzServer *s);
+bool pz_jf_plain(const char *in); /* the address is plain http on a host that is not local (warning) */
 
 /* ---------- pz_play.c ---------- */
 extern int pz_play_gen;  /* counted up after every playback (rows are fetched again) */
